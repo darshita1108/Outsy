@@ -1,0 +1,111 @@
+{
+  "expo": {
+    "name": "OUTSY",
+    "slug": "outsy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "outsy",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#17132C"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.outsy.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "OUTSY uses your approximate location to help you discover nearby outings and venues. Your exact home location is never shared.",
+        "NSPhotoLibraryUsageDescription": "OUTSY needs photo library access to upload your profile picture, outing photos, chat images, and expense receipts.",
+        "NSCameraUsageDescription": "OUTSY uses the camera to capture receipts, outing photos, and optional identity verification selfies.",
+        "NSMicrophoneUsageDescription": "OUTSY uses your microphone when you choose to record a Voice Vibe profile intro, join request note, or chat voice message.",
+        "NSCalendarsUsageDescription": "OUTSY adds outings and events to your calendar when you tap Add to Calendar.",
+        "NSCalendarsFullAccessUsageDescription": "OUTSY adds outings and events to your calendar when you tap Add to Calendar."
+      }
+    },
+    "android": {
+      "package": "com.outsy.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#17132C"
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "RECORD_AUDIO",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "outsy",
+              "host": "auth"
+            },
+            {
+              "scheme": "outsy",
+              "host": "plans"
+            },
+            {
+              "scheme": "outsy",
+              "host": "events"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "OUTSY",
+      "shortName": "OUTSY",
+      "description": "Your city. Your people. Your experiences. Discover plans, local events, and connections.",
+      "themeColor": "#17132C",
+      "backgroundColor": "#FFF4E8"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "OUTSY uses your approximate location to show nearby outings."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6B5E"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow OUTSY to access your photos for profile pictures, chat images, and receipts."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow OUTSY to access your microphone to record optional Voice Vibes and voice notes."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Allow OUTSY to add outings and events to your calendar."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

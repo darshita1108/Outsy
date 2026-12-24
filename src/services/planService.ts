@@ -1,0 +1,337 @@
+import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import type {
+  GroupSizePref,
+  JoinMode,
+  Plan,
+  PlanJoinRequest,
+  PlanParticipant,
+  PlanSearchRow,
+  PlanStatus,
+  PlanVisibility,
+} from '../types/database';
+
+export interface SearchPlansParams {
+  query?: string | null;
+  categoryId?: string | null;
+  city?: string | null;
+  startsAfter?: string | null;
+  startsBefore?: string | null;
+  maxBudgetMinor?: number | null;
+  minBudgetMinor?: number | null;
+  groupSize?: GroupSizePref | null;
+  genderPreference?: string | null;
+  hasSpots?: boolean;
+  verifiedOnly?: boolean;
+  userLat?: number | null;
+  userLng?: number | null;
+  maxDistanceKm?: number | null;
+  sort?: 'soonest' | 'closest' | 'newest' | 'most_spots';
+  limit?: number;
+  offset?: number;
+}
+
+export async function searchPlans(params: SearchPlansParams): Promise<PlanSearchRow[]> {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase.rpc('search_plans', {
+    p_query: params.query || null,
+    p_category_id: params.categoryId || null,
+    p_city: params.city || null,
+    p_starts_after: params.startsAfter || null,
+    p_starts_before: params.startsBefore || null,
+    p_max_budget_minor: params.maxBudgetMinor ?? null,
+    p_min_budget_minor: params.minBudgetMinor ?? null,
+    p_group_size: params.groupSize || null,
+    p_gender_preference: params.genderPreference || null,
+    p_has_spots: params.hasSpots ?? true,
+    p_verified_only: params.verifiedOnly ?? false,
+    p_user_lat: params.userLat ?? null,
+    p_user_lng: params.userLng ?? null,
+    p_max_distance_km: params.maxDistanceKm ?? null,
+    p_sort: params.sort ?? 'soonest',
+    p_limit: params.limit ?? 20,
+    p_offset: params.offset ?? 0,
+  });
+  if (error) throw error;
+  return (data ?? []) as PlanSearchRow[];
+}
+
+export interface CreatePlanInput {
+  category_id: string;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at?: string | null;
+  venue_name: string;
+  address?: string | null;
+  meeting_point?: string | null;
+  city: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  estimated_budget_minor: number;
+  currency: string;
+  max_participants: number;
+  min_age?: number | null;
+  max_age?: number | null;
+  gender_preference: string;
+  preferred_group_size: GroupSizePref;
+  visibility: PlanVisibility;
+  join_mode: JoinMode;
+  joining_rules?: string | null;
+  verified_only: boolean;
+  is_public_place: boolean;
+  cover_image_url?: string | null;
+  status: 'draft' | 'open';
+}
+
+export async function createPlan(input: CreatePlanInput): Promise<Plan> {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase.rpc('create_plan_atomic', {
+    p_category_id: input.category_id,
+    p_title: input.title,
+    p_description: input.description,
+    p_starts_at: input.starts_at,
+    p_venue_name: input.venue_name,
+    p_city: input.city,
+    p_max_participants: input.max_participants,
+    p_ends_at: input.ends_at ?? null,
+    p_address: input.address ?? null,
+    p_meeting_point: input.meeting_point ?? null,
+    p_latitude: input.latitude ?? null,
+    p_longitude: input.longitude ?? null,
+    p_estimated_budget_minor: input.estimated_budget_minor,
+    p_currency: input.currency,
+    p_min_age: input.min_age ?? null,
+    p_max_age: input.max_age ?? null,
+    p_gender_preference: input.gender_preference,
+    p_preferred_group_size: input.preferred_group_size,
+    p_visibility: input.visibility,
+    p_join_mode: input.join_mode,
+    p_joining_rules: input.joining_rules ?? null,
+    p_verified_only: input.verified_only,
+    p_is_public_place: input.is_public_place,
+    p_cover_image_url: input.cover_image_url ?? null,
+    p_status: input.status,
+  });
+  if (error) throw error;
+  return data as Plan;
+}
+
+export async function updatePlan(
+  planId: string,
+  updates: Partial<Omit<CreatePlanInput, 'status'>> & {
+    status?: PlanStatus;
+    area?: string | null;
+    min_participants?: number;
+    flexible_time?: boolean;
+    activity_metadata?: Record<string, string>;
+  }
+) {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase
+    .from('plans')
+    .update(updates)
+    .eq('id', planId)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as Plan;
+}
+
+export async function fetchPlanDetail(planId: string, userId?: string | null) {
+  assertSupabaseConfigured();
+  const [planRes, participantsRes, savedRes, myReqRes, convRes] = await Promise.all([
+    supabase
+      .from('plans')
+      .select('*, category:activity_categories(*), host:profiles!plans_host_id_fkey(*)')
+      .eq('id', planId)
+      .single(),
+    supabase
+      .from('plan_participants')
+      .select('*, profile:profiles(*)')
+      .eq('plan_id', planId)
+      .eq('status', 'active')
+      .order('joined_at', { ascending: true }),
+    userId
+      ? supabase.from('saved_plans').select('id').eq('user_id', userId).eq('plan_id', planId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    userId
+      ? supabase
+          .from('plan_join_requests')
+          .select('*')
+          .eq('plan_id', planId)
+          .eq('user_id', userId)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    userId
+      ? supabase.from('conversations').select('id, is_read_only').eq('plan_id', planId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  if (planRes.error) throw planRes.error;
+  return {
+    plan: planRes.data,
+    participants: (participantsRes.data ?? []) as PlanParticipant[],
+    isSaved: Boolean(savedRes.data),
+    myRequest: (myReqRes.data as PlanJoinRequest | null) ?? null,
+    conversation: convRes.data ?? null,
+  };
+}
+
+export async function fetchJoinRequests(planId: string): Promise<PlanJoinRequest[]> {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase
+    .from('plan_join_requests')
+    .select('*, profile:profiles(*)')
+    .eq('plan_id', planId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as PlanJoinRequest[];
+}
+
+export async function joinOrRequestPlan(planId: string, note?: string) {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase.rpc('join_plan_atomic', {
+    p_plan_id: planId,
+    p_note: note ?? null,
+  });
+  if (error) throw error;
+  return data as { outcome: 'joined' | 'requested'; request_id?: string };
+}
+
+export async function reviewJoinRequest(requestId: string, decision: 'approved' | 'rejected') {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase.rpc('review_join_request_atomic', {
+    p_request_id: requestId,
+    p_decision: decision,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function withdrawJoinRequest(requestId: string) {
+  assertSupabaseConfigured();
+  const { error } = await supabase.rpc('withdraw_join_request_atomic', {
+    p_request_id: requestId,
+  });
+  if (error) throw error;
+}
+
+export async function leaveOrRemoveParticipant(
+  planId: string,
+  userId: string,
+  reopenIfClosed = true
+) {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase.rpc('leave_or_remove_participant_atomic', {
+    p_plan_id: planId,
+    p_user_id: userId,
+    p_reopen_if_closed: reopenIfClosed,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function cancelPlan(planId: string, reason?: string) {
+  assertSupabaseConfigured();
+  const { error } = await supabase.rpc('cancel_plan_atomic', {
+    p_plan_id: planId,
+    p_reason: reason ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function completePlan(planId: string) {
+  assertSupabaseConfigured();
+  const { error } = await supabase.rpc('complete_plan_atomic', {
+    p_plan_id: planId,
+  });
+  if (error) throw error;
+}
+
+export async function toggleSavePlan(userId: string, planId: string, currentlySaved: boolean) {
+  assertSupabaseConfigured();
+  if (currentlySaved) {
+    const { error } = await supabase
+      .from('saved_plans')
+      .delete()
+      .eq('user_id', userId)
+      .eq('plan_id', planId);
+    if (error) throw error;
+    return false;
+  } else {
+    const { error } = await supabase.from('saved_plans').insert({ user_id: userId, plan_id: planId });
+    if (error) throw error;
+    return true;
+  }
+}
+
+export async function inviteFriendToPlan(
+  planId: string,
+  inviterId: string,
+  inviteeId: string,
+  message?: string
+) {
+  assertSupabaseConfigured();
+  const { data, error } = await supabase
+    .from('plan_invitations')
+    .insert({ plan_id: planId, inviter_id: inviterId, invitee_id: inviteeId, message })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchMyPlansBuckets(userId: string) {
+  assertSupabaseConfigured();
+  const [hostedRes, participatingRes, requestsRes, savedRes] = await Promise.all([
+    supabase
+      .from('plans')
+      .select('*, category:activity_categories(*)')
+      .eq('host_id', userId)
+      .order('starts_at', { ascending: true }),
+    supabase
+      .from('plan_participants')
+      .select('status, plan:plans(*, category:activity_categories(*))')
+      .eq('user_id', userId)
+      .eq('status', 'active'),
+    supabase
+      .from('plan_join_requests')
+      .select('*, plan:plans(*, category:activity_categories(*))')
+      .eq('user_id', userId)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('saved_plans')
+      .select('plan:plans(*, category:activity_categories(*))')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  ]);
+
+  if (hostedRes.error) throw hostedRes.error;
+  if (participatingRes.error) throw participatingRes.error;
+  if (requestsRes.error) throw requestsRes.error;
+  if (savedRes.error) throw savedRes.error;
+
+  const createdByMe = hostedRes.data ?? [];
+  const allJoined = (participatingRes.data ?? [])
+    .map((r: any) => r.plan)
+    .filter((p: any) => p && p.host_id !== userId);
+  const allMine = [
+    ...createdByMe,
+    ...allJoined.filter((j: any) => !createdByMe.some((c: any) => c.id === j.id)),
+  ];
+
+  const now = Date.now();
+  return {
+    createdByMe,
+    joinedByMe: allJoined,
+    upcoming: allMine.filter(
+      (p: any) =>
+        (p.status === 'open' || p.status === 'closed') &&
+        new Date(p.starts_at).getTime() >= now - 3 * 3600 * 1000
+    ),
+    pendingRequests: requestsRes.data ?? [],
+    completed: allMine.filter((p: any) => p.status === 'completed'),
+    cancelled: allMine.filter((p: any) => p.status === 'cancelled'),
+    saved: (savedRes.data ?? []).map((r: any) => r.plan).filter(Boolean),
+  };
+}

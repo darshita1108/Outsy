@@ -1,0 +1,39 @@
+project_id = "outsy"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "outsy://auth/callback"
+additional_redirect_urls = ["exp://localhost:8081/--/auth/callback", "http://localhost:8081/auth/callback"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.send-notification]
+verify_jwt = true
+
+[functions.places-autocomplete]
+verify_jwt = true
+
+[functions.events-feed]
+verify_jwt = false
+
+[functions.places-feed]
+verify_jwt = false

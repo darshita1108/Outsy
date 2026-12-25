@@ -196,8 +196,6 @@ function ThemedStack() {
           <Stack.Screen name="plus/index" options={{ title: 'OUTSY Plus', headerShown: false }} />
           <Stack.Screen name="plus/manage" options={{ title: 'Subscription' }} />
           <Stack.Screen name="safety" options={{ title: 'Safety Centre' }} />
-          <Stack.Screen name="legal/privacy" options={{ title: 'Privacy Policy' }} />
-          <Stack.Screen name="legal/terms" options={{ title: 'Terms & Guidelines' }} />
           <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
           <Stack.Screen name="admin/index" options={{ title: 'Admin Console' }} />
         </Stack>

@@ -4,8 +4,7 @@ import { useRouter } from 'expo-router';
 import { format } from 'date-fns';
 import { Badge, Button, Card, Chip, Screen } from '../../src/components/ui';
 import { getRegionalConfig } from '../../src/lib/monetizationEngine';
-import { ALLOW_TESTING_SHORTCUTS } from '../../src/lib/env';
-import { getManageSubscriptionUrl, getProviderDisplayName } from '../../src/services/paymentService';
+import { getProviderDisplayName } from '../../src/services/paymentService';
 import { useMonetizationStore } from '../../src/store/monetizationStore';
 import { useTheme } from '../../src/store/themeStore';
 import { Alert } from '../../src/lib/alert';
@@ -131,62 +130,42 @@ export default function ManageSubscriptionScreen() {
         </View>
       </Card>
 
-      {/* Cancellation & Sandbox Testing (Sandbox buttons automatically hidden in production builds!) */}
+      {/* Sandbox Lifecycle Controls (for QA testing cancel/expiry behavior) */}
       {tier === 'outsy_plus' ? (
         <Card style={{ gap: spacing.sm }}>
-          <Text style={[typography.h3, { color: theme.text }]}>
-            {ALLOW_TESTING_SHORTCUTS ? 'Cancellation & Sandbox Testing' : 'Manage or Cancel Subscription'}
-          </Text>
+          <Text style={[typography.h3, { color: theme.text }]}>Cancellation &amp; Sandbox Testing</Text>
           <Text style={[typography.micro, { color: theme.textMuted }]}>
-            Live subscriptions are cancelled via Apple App Store, Google Play, or payment provider settings.
-            {ALLOW_TESTING_SHORTCUTS ? ' In Sandbox, you can test cancel/expiry safely below.' : ''}
+            Live subscriptions are cancelled via Apple App Store, Google Play, or payment provider settings. In Sandbox, you can test cancel/expiry safely below.
           </Text>
-          {ALLOW_TESTING_SHORTCUTS ? (
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <Button
-                title="Cancel (keep until expiry)"
-                variant="outline"
-                size="sm"
-                onPress={() => {
-                  m.cancelSandboxSubscription();
-                  setNote('Cancelled — Plus remains active until paid-through date.');
-                }}
-              />
-              <Button
-                title="Simulate Expiry"
-                variant="danger"
-                size="sm"
-                onPress={() =>
-                  Alert.alert('Simulate expiry?', 'Tests reverting entitlements to Free while preserving existing plans & chats.', [
-                    { text: 'Keep', style: 'cancel' },
-                    {
-                      text: 'Expire now',
-                      style: 'destructive',
-                      onPress: () => {
-                        m.expireSandboxSubscription();
-                        setNote('Expired — reverted to Free limits. Existing plans & chats stay intact.');
-                      },
-                    },
-                  ])
-                }
-              />
-            </View>
-          ) : (
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Button
-              title="Open Store Subscription Settings"
+              title="Cancel (keep until expiry)"
               variant="outline"
               size="sm"
               onPress={() => {
-                const url = m.provider ? getManageSubscriptionUrl(m.provider) : null;
-                Alert.alert(
-                  'Cancel Subscription',
-                  url
-                    ? `Manage or cancel directly in your provider settings:\n${url}`
-                    : 'Manage or cancel from your App Store or Google Play Subscriptions screen.'
-                );
+                m.cancelSandboxSubscription();
+                setNote('Cancelled — Plus remains active until paid-through date.');
               }}
             />
-          )}
+            <Button
+              title="Simulate Expiry"
+              variant="danger"
+              size="sm"
+              onPress={() =>
+                Alert.alert('Simulate expiry?', 'Tests reverting entitlements to Free while preserving existing plans & chats.', [
+                  { text: 'Keep', style: 'cancel' },
+                  {
+                    text: 'Expire now',
+                    style: 'destructive',
+                    onPress: () => {
+                      m.expireSandboxSubscription();
+                      setNote('Expired — reverted to Free limits. Existing plans & chats stay intact.');
+                    },
+                  },
+                ])
+              }
+            />
+          </View>
         </Card>
       ) : null}
 

@@ -15,7 +15,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { useDemoStore } from '../../src/store/demoStore';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
-import { ALLOW_TESTING_SHORTCUTS } from '../../src/lib/env';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
 const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
@@ -122,7 +121,6 @@ export default function WelcomeScreen() {
                 <Text style={styles.secondaryBtnLightText}>Log In</Text>
               </Pressable>
 
-              {ALLOW_TESTING_SHORTCUTS ? (
               <Pressable
                 onPress={handleMockEnter}
                 accessibilityRole="button"
@@ -131,7 +129,6 @@ export default function WelcomeScreen() {
               >
                 <Text style={styles.mockLinkText}>Mock Login · Skip Auth (Testing)</Text>
               </Pressable>
-              ) : null}
             </View>
           </View>
         </View>
@@ -178,7 +175,6 @@ export default function WelcomeScreen() {
             <Text style={styles.loginLinkText}>Log In</Text>
           </Pressable>
 
-          {ALLOW_TESTING_SHORTCUTS ? (
           <Pressable
             onPress={handleMockEnter}
             accessibilityRole="button"
@@ -187,7 +183,6 @@ export default function WelcomeScreen() {
           >
             <Text style={styles.mockMobileText}>Mock Login (Skip Auth for Testing)</Text>
           </Pressable>
-          ) : null}
         </View>
       </SafeAreaView>
     </View>

@@ -30,7 +30,6 @@ import { getActiveDateUserProfile } from '../../src/lib/dateUserHelper';
 import { getPlanImageUri, resolveImageSource } from '../../src/lib/imageSource';
 import { isPlanDateTimeInPast } from '../../src/lib/planMath';
 import { showAlert } from '../../src/lib/alert';
-import { moderateFields } from '../../src/lib/contentModeration';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDateStore } from '../../src/store/dateStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
@@ -182,12 +181,6 @@ export default function CreateDatePlanScreen() {
     }
     if (!validateStage3()) {
       setStage(3);
-      return;
-    }
-    const modCheck = moderateFields([title, description, area, venueName], 'date_public');
-    if (!modCheck.allowed) {
-      setErrorMsg(modCheck.message ?? 'Content violates OUTSY Community Guidelines.');
-      setStage(2);
       return;
     }
     setPublishing(true);

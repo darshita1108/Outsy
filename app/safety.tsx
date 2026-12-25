@@ -1,7 +1,6 @@
 import { themedStyles } from '../src/theme/themedStyles';
 import React, { useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { Alert } from '../src/lib/alert';
 import * as ImagePicker from 'expo-image-picker';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,7 +17,6 @@ import { useAuthStore } from '../src/store/authStore';
 import { colors, spacing, typography } from '../src/theme/tokens';
 
 export default function SafetyCentreScreen() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { user, profile } = useAuthStore();
   const [name, setName] = useState('');
@@ -141,17 +139,6 @@ export default function SafetyCentreScreen() {
         <Text style={styles.sectionTitle}>Emergency assistance</Text>
         <Text style={styles.caption}>If you are in immediate danger, contact local emergency services right away.</Text>
         <Button title="Call Emergency (112)" variant="danger" icon="call" onPress={() => Linking.openURL('tel:112')} />
-      </Card>
-
-      <Card style={{ gap: spacing.sm }}>
-        <Text style={styles.sectionTitle}>Policies &amp; UGC moderation</Text>
-        <Text style={styles.caption}>
-          OUTSY enforces a zero-tolerance policy for harassment, scams, and objectionable content. Reports are reviewed within 24 hours.
-        </Text>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Button title="Privacy Policy" variant="outline" size="sm" onPress={() => router.push('/legal/privacy' as never)} />
-          <Button title="Terms & Guidelines" variant="outline" size="sm" onPress={() => router.push('/legal/terms' as never)} />
-        </View>
       </Card>
     </Screen>
   );

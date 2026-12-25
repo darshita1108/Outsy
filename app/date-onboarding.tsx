@@ -129,7 +129,7 @@ export default function DateOnboardingScreen() {
         >
           <Ionicons name="arrow-back" size={18} color={theme.text} />
         </Pressable>
-        <Text style={[styles.wordmark, { color: theme.text }]}>outsy.</Text>
+        <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
         <View style={{ width: 38 }} />
       </View>
 

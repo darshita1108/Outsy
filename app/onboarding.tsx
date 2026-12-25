@@ -297,7 +297,7 @@ export default function OnboardingScreen() {
     <Screen scroll maxWidth={520} contentContainerStyle={styles.container}>
       {/* Brand + Progress */}
       <View style={styles.headerBlock}>
-        <Text style={[styles.wordmark, { color: theme.text }]}>outsy.</Text>
+        <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
         <View style={styles.progressRow}>
           {[0, 1, 2, 3].map((idx) => (
             <View

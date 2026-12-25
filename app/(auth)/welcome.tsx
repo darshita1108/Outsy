@@ -69,7 +69,7 @@ export default function WelcomeScreen() {
           <View style={styles.desktopScrim} />
 
           <View style={styles.desktopTopCopy}>
-            <Text style={styles.wordmarkLarge}>outsy.</Text>
+            <Text style={styles.wordmarkLarge}>outsy</Text>
             <Text style={styles.desktopTagline}>
               Discover amazing plans{'\n'}and the people behind them.
             </Text>
@@ -147,7 +147,7 @@ export default function WelcomeScreen() {
 
       <SafeAreaView style={styles.mobileSafe}>
         <View style={styles.mobileHeader}>
-          <Text style={styles.wordmark}>outsy.</Text>
+          <Text style={styles.wordmark}>outsy</Text>
           <Text style={styles.mobileTagline}>
             Discover amazing plans{'\n'}and the people behind them.
           </Text>

@@ -390,6 +390,7 @@ interface OutseeStore extends OutseePersistedState {
   }) => LocalOrganizerMessage;
   markOrganizerThreadRead: (planId: string) => void;
   blockHostLocal: (hostId: string) => void;
+  unblockHostLocal: (hostId: string) => void;
 
   // Filters (persisted across sheet close/reopen & restarts)
   setDiscoverFilters: (filters: DiscoverFilters) => void;
@@ -929,6 +930,15 @@ export const useOutseeStore = create<OutseeStore>((set, get) => ({
     set((s) => {
       if (s.blockedHostIds.includes(hostId)) return s;
       const next = { ...s, blockedHostIds: [...s.blockedHostIds, hostId] };
+      persist(next);
+      return next;
+    });
+  },
+
+  unblockHostLocal: (hostId) => {
+    set((s) => {
+      if (!s.blockedHostIds.includes(hostId)) return s;
+      const next = { ...s, blockedHostIds: s.blockedHostIds.filter((id) => id !== hostId) };
       persist(next);
       return next;
     });

@@ -386,7 +386,7 @@ export default function LoginScreen() {
               </View>
 
               <View style={styles.mobileBrand}>
-                <Text style={styles.mobileWordmark}>outsy.</Text>
+                <Text style={styles.mobileWordmark}>outsy</Text>
                 <Text style={styles.mobileTagline}>
                   Discover amazing plans and the people behind them.
                 </Text>
@@ -414,7 +414,7 @@ export default function LoginScreen() {
         />
             <View style={styles.heroScrim} />
             <View style={styles.heroInner}>
-              <Text style={styles.heroWordmark}>outsy.</Text>
+              <Text style={styles.heroWordmark}>outsy</Text>
 
               <View style={{ gap: spacing.sm }}>
                 <Text style={styles.heroHeadline}>

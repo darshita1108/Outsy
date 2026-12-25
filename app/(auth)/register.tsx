@@ -113,7 +113,7 @@ export default function RegisterScreen() {
               </View>
 
               <View style={styles.brandBlock}>
-                <Text style={styles.wordmark}>outsy.</Text>
+                <Text style={styles.wordmark}>outsy</Text>
                 <Text style={styles.tagline}>
                   Discover amazing plans and the people behind them.
                 </Text>

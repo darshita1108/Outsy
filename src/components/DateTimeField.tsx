@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../store/themeStore';
-import { radius, spacing, typography } from '../theme/tokens';
+import { radius, shadows, spacing, typography } from '../theme/tokens';
 import { toLocalDateString, toLocalTimeString } from '../lib/validation';
 import { formatFieldValue, toPickerDate } from './DateTimeField.shared';
 
@@ -43,7 +46,8 @@ export function DateTimeField({
   const pickerDate = toPickerDate(mode, value, initialPickerDate);
   const display = formatFieldValue(mode, value);
 
-  const emit = (d: Date) => onChange(mode === 'date' ? toLocalDateString(d) : toLocalTimeString(d));
+  const emit = (d: Date) =>
+    onChange(mode === 'date' ? toLocalDateString(d) : toLocalTimeString(d));
 
   const open = () => {
     if (Platform.OS === 'android') {
@@ -58,8 +62,8 @@ export function DateTimeField({
         },
       });
     } else {
-      if (!iosOpen && !value) emit(pickerDate);
-      setIosOpen((o) => !o);
+      if (!value) emit(pickerDate);
+      setIosOpen(true);
     }
   };
 
@@ -72,31 +76,76 @@ export function DateTimeField({
         onPress={open}
         style={[
           styles.field,
-          { backgroundColor: theme.surface, borderColor: error ? theme.error : iosOpen ? theme.text : theme.borderStrong },
+          {
+            backgroundColor: theme.surface,
+            borderColor: error ? theme.error : iosOpen ? theme.text : theme.borderStrong,
+          },
         ]}
       >
-        <Ionicons name={mode === 'date' ? 'calendar-outline' : 'time-outline'} size={18} color={theme.textMuted} />
+        <Ionicons
+          name={mode === 'date' ? 'calendar-outline' : 'time-outline'}
+          size={18}
+          color={theme.textMuted}
+        />
         <Text style={[styles.value, { color: display ? theme.text : theme.textMuted }]}>
           {display ?? placeholder ?? (mode === 'date' ? 'Select date' : 'Select time')}
         </Text>
         <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
       </Pressable>
-      {Platform.OS === 'ios' && iosOpen ? (
-        <View style={[styles.iosSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <DateTimePicker
-            value={pickerDate}
-            mode={mode}
-            display={mode === 'date' ? 'inline' : 'spinner'}
-            minimumDate={mode === 'date' ? minimumDate : undefined}
-            maximumDate={mode === 'date' ? maximumDate : undefined}
-            minuteInterval={minuteInterval}
-            onChange={(_e, d) => d && emit(d)}
-          />
-          <Pressable onPress={() => setIosOpen(false)} style={styles.done}>
-            <Text style={[typography.bodyStrong, { color: theme.text }]}>Done</Text>
+
+      {/* Full-width centered modal prevents iOS inline calendar arrows from ever overflowing narrow cards */}
+      {Platform.OS === 'ios' ? (
+        <Modal
+          visible={iosOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIosOpen(false)}
+        >
+          <Pressable
+            style={[styles.modalBackdrop, { backgroundColor: theme.overlay }]}
+            onPress={() => setIosOpen(false)}
+          >
+            <Pressable
+              onPress={(e) => e.stopPropagation()}
+              style={[
+                styles.iosModalCard,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+                shadows.elevated,
+              ]}
+            >
+              <View style={[styles.iosModalHeader, { borderBottomColor: theme.border }]}>
+                <Text style={[typography.h3, { color: theme.text }]}>{label}</Text>
+                <Pressable
+                  onPress={() => setIosOpen(false)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Done selecting"
+                  style={[styles.donePill, { backgroundColor: theme.primary }]}
+                >
+                  <Text style={[typography.captionStrong, { color: theme.primaryText }]}>
+                    Done
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.pickerWrap}>
+                <DateTimePicker
+                  value={pickerDate}
+                  mode={mode}
+                  display={mode === 'date' ? 'inline' : 'spinner'}
+                  minimumDate={mode === 'date' ? minimumDate : undefined}
+                  maximumDate={mode === 'date' ? maximumDate : undefined}
+                  minuteInterval={minuteInterval}
+                  themeVariant={theme.mode === 'dark' ? 'dark' : 'light'}
+                  accentColor={theme.primary}
+                  style={styles.nativePicker}
+                  onChange={(_e, d) => d && emit(d)}
+                />
+              </View>
+            </Pressable>
           </Pressable>
-        </View>
+        </Modal>
       ) : null}
+
       {error ? (
         <Text style={[typography.caption, { color: theme.error }]}>{error}</Text>
       ) : hint ? (
@@ -115,7 +164,7 @@ export function TimePicker(props: Omit<DateTimeFieldProps, 'mode'>) {
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 6 },
+  group: { gap: 6, width: '100%' },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -126,6 +175,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
   },
   value: { flex: 1, fontSize: 15 },
-  iosSheet: { borderWidth: 1, borderRadius: radius.md, padding: spacing.sm },
-  done: { alignSelf: 'flex-end', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+  },
+  iosModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  iosModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+  },
+  donePill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  pickerWrap: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: spacing.sm,
+    overflow: 'hidden',
+  },
+  nativePicker: {
+    width: '100%',
+    alignSelf: 'center',
+  },
 });

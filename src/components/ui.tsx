@@ -709,6 +709,12 @@ export class ErrorBoundary extends React.Component<
     return { error };
   }
 
+  componentDidCatch(error: Error) {
+    if (__DEV__) {
+      console.error('[OUTSY ErrorBoundary]', error);
+    }
+  }
+
   render() {
     if (this.state.error) {
       return (
@@ -716,7 +722,7 @@ export class ErrorBoundary extends React.Component<
           <EmptyState
             icon="alert-circle-outline"
             title="Something went wrong"
-            message={this.state.error.message || 'An unexpected error occurred.'}
+            message="We hit an unexpected hiccup while loading this screen. Your saved plans and messages are safe."
             actionLabel="Try again"
             onAction={() => this.setState({ error: null })}
           />

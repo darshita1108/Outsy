@@ -442,7 +442,7 @@ export default function DiscoverScreen() {
         {isWide ? (
           <View style={styles.topHeader}>
             <View style={styles.leftBrand}>
-              <Text style={[styles.wordmark, { color: theme.text }]}>outsy.</Text>
+              <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
               <Pressable
                 onPress={() => setCityPickerOpen((o) => !o)}
                 accessibilityRole="button"
@@ -507,7 +507,7 @@ export default function DiscoverScreen() {
           <View style={{ gap: 10 }}>
             {/* Row 1: Brand + Utility Icons */}
             <View style={styles.topHeader}>
-              <Text style={[styles.wordmark, { color: theme.text, flexShrink: 0 }]}>outsy.</Text>
+              <Text style={[styles.wordmark, { color: theme.text, flexShrink: 0 }]}>outsy</Text>
               <View style={styles.rightActions}>
                 <Pressable
                   onPress={openFilters}

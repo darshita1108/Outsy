@@ -237,27 +237,36 @@ test('Negative tests: past dates, deduping, unread cap, profile privacy & comple
   assert.equal(grouped[2].showSenderHeader, false);
 });
 
-test('Branding integrity: app.json and primary wordmarks use OUTSY (not Outsee)', () => {
+test('Branding integrity: app.json and primary wordmarks use OUTSY / outsy without trailing dot', () => {
   const root = path.resolve(import.meta.dirname, '..', '..');
   const appJson = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
   assert.equal(appJson.expo.name, 'OUTSY');
   assert.equal(appJson.expo.web.name, 'OUTSY');
   assert.equal(appJson.expo.web.shortName, 'OUTSY');
 
-  const exploreSrc = fs.readFileSync(path.join(root, 'app/(tabs)/explore.tsx'), 'utf8');
-  assert.equal(exploreSrc.includes('>outsee.<'), false);
-  assert.equal(exploreSrc.includes('>outsy.<'), true);
-
-  const welcomeSrc = fs.readFileSync(path.join(root, 'app/(auth)/welcome.tsx'), 'utf8');
-  assert.equal(welcomeSrc.includes('>outsee.<'), false);
-  assert.equal(welcomeSrc.includes('>outsy.<'), true);
+  for (const relPath of [
+    'app/(tabs)/explore.tsx',
+    'app/(auth)/welcome.tsx',
+    'app/(auth)/login.tsx',
+    'app/(auth)/register.tsx',
+    'app/onboarding.tsx',
+    'app/date-onboarding.tsx',
+    'src/components/AppShell.tsx',
+  ]) {
+    const src = fs.readFileSync(path.join(root, relPath), 'utf8');
+    assert.equal(/>\s*outsee\.\s*</i.test(src), false, `${relPath} must not contain outsee.`);
+    assert.equal(/>\s*outsy\.\s*</i.test(src), false, `${relPath} must not contain outsy.`);
+    assert.equal(/>\s*outsy\s*</i.test(src), true, `${relPath} must contain outsy wordmark`);
+  }
 
   const inboxSrc = fs.readFileSync(path.join(root, 'app/(tabs)/inbox.tsx'), 'utf8');
   assert.equal(inboxSrc.includes(' OUTSEE'), false);
   assert.equal(inboxSrc.includes(' Outsee'), false);
   assert.equal(inboxSrc.includes('>outsee.<'), false);
+  assert.equal(inboxSrc.includes('>outsy.<'), false);
 
   const profileSrc = fs.readFileSync(path.join(root, 'app/(tabs)/profile.tsx'), 'utf8');
   assert.equal(profileSrc.includes(' Outsee'), false);
   assert.equal(profileSrc.includes('>outsee.<'), false);
+  assert.equal(profileSrc.includes('>outsy.<'), false);
 });

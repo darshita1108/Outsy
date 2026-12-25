@@ -246,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 color: theme.text,
               }}
             >
-              outsy.
+              outsy
             </Text>
             <Text style={[typography.micro, { color: theme.textMuted }]}>
               {activeCity.toUpperCase()} · {mood.label.toUpperCase()}

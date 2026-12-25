@@ -139,5 +139,32 @@ export function normalizeError(err: unknown): string {
   if (lower.includes('idx_reviews_unique')) {
     return 'You have already submitted a review for this outing.';
   }
+  if (
+    lower.includes('network request failed') ||
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('offline')
+  ) {
+    return 'Looks like you are offline. Check your connection and try again.';
+  }
+  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('aborted')) {
+    return 'That took a bit too long. Please try again in a moment.';
+  }
+  if (lower.includes('jwt') || lower.includes('session expired') || lower.includes('refresh_token')) {
+    return 'Your session expired. Please sign in again to continue.';
+  }
+  if (
+    lower.includes('pgrst') ||
+    lower.includes('violates') ||
+    lower.includes('syntax error') ||
+    lower.includes('permission denied') ||
+    lower.includes('relation "') ||
+    lower.includes('column "') ||
+    lower.includes('typeerror:') ||
+    lower.includes('referenceerror:')
+  ) {
+    return 'Something went wrong while completing that request. Please try again.';
+  }
   return raw;
 }

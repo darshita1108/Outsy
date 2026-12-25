@@ -725,7 +725,7 @@ export default function CreatePlanScreen() {
       <Screen scroll maxWidth={600} contentContainerStyle={[styles.container, { paddingTop: spacing.xxl }]}>
         <View style={styles.successHeader}>
           <View style={[styles.successBadge, { backgroundColor: theme.sage }]}>
-            <Ionicons name="checkmark" size={38} color="#2E6A47" />
+            <Ionicons name="checkmark" size={38} color={theme.success} />
           </View>
           <Text style={[typography.display, { color: theme.text, textAlign: 'center' }]}>
             Your plan is live!
@@ -775,8 +775,8 @@ export default function CreatePlanScreen() {
 
         {shareNote ? (
           <View style={[styles.infoBanner, { backgroundColor: theme.sage }]}>
-            <Ionicons name="checkmark-circle" size={16} color="#2E6A47" />
-            <Text style={[typography.captionStrong, { color: '#242120' }]}>{shareNote}</Text>
+            <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+            <Text style={[typography.captionStrong, { color: theme.text }]}>{shareNote}</Text>
           </View>
         ) : null}
 
@@ -853,12 +853,20 @@ export default function CreatePlanScreen() {
 
       {/* Resumable Draft Prompt */}
       {showResumeBanner ? (
-        <Card style={[styles.resumeCard, { backgroundColor: theme.blush, borderColor: theme.mutedRose }]}>
+        <Card
+          style={[
+            styles.resumeCard,
+            {
+              backgroundColor: theme.blush,
+              borderColor: theme.mode === 'dark' ? 'rgba(216, 169, 167, 0.35)' : theme.mutedRose,
+            },
+          ]}
+        >
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[typography.bodyStrong, { color: '#242120' }]}>
+            <Text style={[typography.bodyStrong, { color: theme.text }]}>
               Resume unfinished draft?
             </Text>
-            <Text style={[typography.caption, { color: '#544E4B' }]} numberOfLines={1}>
+            <Text style={[typography.caption, { color: theme.textSecondary }]} numberOfLines={1}>
               {outsee.planDraft?.title || 'Your saved plan progress'}
             </Text>
           </View>
@@ -1440,12 +1448,12 @@ export default function CreatePlanScreen() {
                 <View style={[styles.toggleRow, { backgroundColor: theme.blush }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                      <Ionicons name="lock-closed" size={14} color="#242120" />
-                      <Text style={[typography.captionStrong, { color: '#242120' }]}>
+                      <Ionicons name="lock-closed" size={14} color={theme.text} />
+                      <Text style={[typography.captionStrong, { color: theme.text }]}>
                         Private home / residential venue
                       </Text>
                     </View>
-                    <Text style={[typography.micro, { color: '#544E4B' }]}>
+                    <Text style={[typography.micro, { color: theme.textSecondary }]}>
                       Discover &amp; public Plan Details show only your locality. Exact address is revealed ONLY after you accept someone.
                     </Text>
                   </View>

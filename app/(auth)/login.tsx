@@ -173,7 +173,7 @@ export default function LoginScreen() {
   };
 
   const formCard = (
-    <Card style={[styles.authCard, isWide && { flex: 1, maxWidth: 440 }]}>
+    <Card style={[styles.authCard, { backgroundColor: theme.glass, borderColor: theme.glassBorder }, isWide && { flex: 1, maxWidth: 440 }]}>
       <View style={{ gap: 4 }}>
         <Text style={[typography.h1, { color: theme.text }]}>Welcome back</Text>
         <Text style={[typography.body, { color: theme.textMuted }]}>
@@ -182,10 +182,18 @@ export default function LoginScreen() {
       </View>
 
       {/* Prominent Testing Shortcut */}
-      <View style={styles.mockLoginBox}>
+      <View
+        style={[
+          styles.mockLoginBox,
+          {
+            backgroundColor: theme.sage,
+            borderColor: theme.mode === 'dark' ? 'rgba(136, 196, 158, 0.3)' : '#C2D4BC',
+          },
+        ]}
+      >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="flask-outline" size={14} color="#2E6A47" />
-          <Text style={[typography.micro, { color: '#2E6A47', letterSpacing: 0.6 }]}>
+          <Ionicons name="flask-outline" size={14} color={theme.success} />
+          <Text style={[typography.micro, { color: theme.success, letterSpacing: 0.6 }]}>
             TESTING SHORTCUT · MOCK LOGIN
           </Text>
         </View>
@@ -204,7 +212,7 @@ export default function LoginScreen() {
             accessibilityLabel="Skip onboarding and jump to Discover"
             style={{ alignSelf: 'center', paddingVertical: 2 }}
           >
-            <Text style={[typography.captionStrong, { color: '#242120', textDecorationLine: 'underline' }]}>
+            <Text style={[typography.captionStrong, { color: theme.text, textDecorationLine: 'underline' }]}>
               Or jump straight to Discover
             </Text>
           </Pressable>
@@ -551,13 +559,11 @@ const styles = StyleSheet.create({
   authCard: {
     gap: spacing.md,
     justifyContent: 'center',
-    backgroundColor: 'rgba(250, 246, 241, 0.96)',
     borderRadius: radius.xl,
+    borderWidth: 1,
     ...shadows.elevated,
   },
   mockLoginBox: {
-    backgroundColor: '#DCE6D9',
-    borderColor: '#C2D4BC',
     borderWidth: 1,
     borderRadius: radius.lg,
     padding: spacing.md,

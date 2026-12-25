@@ -3,6 +3,7 @@ import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Avatar, Button, Card, EmptyState, Screen } from '../../src/components/ui';
+import { useSwitchMode } from '../../src/components/ModeSwitcher';
 import { fetchMyDateProfile, upsertDateProfile } from '../../src/services/dateService';
 import { useAuthStore } from '../../src/store/authStore';
 import { useTheme } from '../../src/store/themeStore';
@@ -13,6 +14,7 @@ export default function DateProfileScreen() {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
+  const switchMode = useSwitchMode();
 
   const query = useQuery({
     queryKey: ['my-date-profile', user?.id],
@@ -22,13 +24,19 @@ export default function DateProfileScreen() {
 
   if (!user || !query.data) {
     return (
-      <Screen scroll maxWidth={520} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}>
+      <Screen scroll maxWidth={520} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1, gap: spacing.md }}>
         <EmptyState
           icon="heart-outline"
           title="No Date profile yet"
           message="Create your separate Date profile to meet romantic connections."
           actionLabel="Set up Date mode"
           onAction={() => router.push('/date-onboarding')}
+        />
+        <Button
+          title="Switch back to Social mode"
+          variant="outline"
+          icon="compass-outline"
+          onPress={() => switchMode('social')}
         />
       </Screen>
     );
@@ -72,7 +80,7 @@ export default function DateProfileScreen() {
           title="Switch to Social mode"
           variant="outline"
           icon="compass-outline"
-          onPress={() => router.replace('/(tabs)/explore')}
+          onPress={() => switchMode('social')}
         />
       </Card>
     </Screen>

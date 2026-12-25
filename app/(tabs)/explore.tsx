@@ -670,8 +670,8 @@ export default function DiscoverScreen() {
         {toast ? (
           <View style={[styles.toastOverlay]} pointerEvents="none">
             <View style={[styles.toast, { backgroundColor: theme.sage }, shadows.card]}>
-              <Ionicons name="checkmark-circle" size={16} color="#2E6A47" />
-              <Text style={[typography.captionStrong, { color: '#242120' }]}>{toast}</Text>
+              <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+              <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
             </View>
           </View>
         ) : null}

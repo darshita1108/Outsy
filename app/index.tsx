@@ -3,15 +3,17 @@ import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuthStore } from '../src/store/authStore';
 import { useOutseeStore } from '../src/store/outseeStore';
+import { useTheme } from '../src/store/themeStore';
 
 export default function Index() {
+  const theme = useTheme();
   const { initialized, session, profile } = useAuthStore();
   const { hydrated, onboardingCompleted, previewGuestActive, selectedMode } = useOutseeStore();
 
   if (!initialized || !hydrated) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF6F1' }}>
-        <ActivityIndicator size="large" color="#242120" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}>
+        <ActivityIndicator size="large" color={theme.primary} />
       </View>
     );
   }

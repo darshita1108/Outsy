@@ -136,13 +136,13 @@ export default function DirectChatScreen() {
         </View>
 
         {offlineNote ? (
-          <View style={[styles.offlineBanner, { backgroundColor: '#F8ECD7' }]}>
-            <Ionicons name="cloud-offline-outline" size={15} color="#9A631A" />
-            <Text style={[typography.micro, { color: '#242120', flex: 1 }]}>
+          <View style={[styles.offlineBanner, { backgroundColor: theme.warningSoft }]}>
+            <Ionicons name="cloud-offline-outline" size={15} color={theme.warning} />
+            <Text style={[typography.micro, { color: theme.text, flex: 1 }]}>
               You&apos;re offline. Messages will sync when you&apos;re back.
             </Text>
             <Pressable onPress={() => setOfflineNote(false)}>
-              <Text style={[typography.micro, { color: '#9A631A' }]}>Reconnect</Text>
+              <Text style={[typography.micro, { color: theme.warning }]}>Reconnect</Text>
             </Pressable>
           </View>
         ) : null}

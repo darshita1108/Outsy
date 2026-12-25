@@ -360,29 +360,40 @@ export const VoiceRecorder = React.forwardRef<
 
   if (isRecording) {
     return (
-      <View style={[styles.recorderActive, { backgroundColor: '#F6E6E3', borderColor: '#E5BFC0' }]}>
+      <View
+        style={[
+          styles.recorderActive,
+          {
+            backgroundColor: theme.errorSoft,
+            borderColor: theme.mode === 'dark' ? 'rgba(231, 139, 132, 0.35)' : '#E5BFC0',
+          },
+        ]}
+      >
         <Pressable
           onPress={cancelRecording}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Discard recording"
-          style={styles.discardCircle}
+          style={[
+            styles.discardCircle,
+            theme.mode === 'dark' && { backgroundColor: 'rgba(250, 246, 241, 0.14)' },
+          ]}
         >
-          <Ionicons name="trash-outline" size={16} color="#544E4B" />
+          <Ionicons name="trash-outline" size={16} color={theme.textSecondary} />
         </Pressable>
 
         <View style={{ flex: 1, gap: 3 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={styles.liveDot} />
-            <Text style={[typography.micro, { color: '#242120' }]}>
+            <View style={[styles.liveDot, { backgroundColor: theme.error }]} />
+            <Text style={[typography.micro, { color: theme.text }]}>
               {formatDurationMs(elapsedMs)}
             </Text>
           </View>
           <WaveformBars
             levels={levels}
             progress={1}
-            color="#B5423E"
-            inactiveColor="#DEC0BE"
+            color={theme.error}
+            inactiveColor={theme.mode === 'dark' ? 'rgba(231, 139, 132, 0.35)' : '#DEC0BE'}
           />
         </View>
 

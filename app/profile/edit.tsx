@@ -312,8 +312,8 @@ export default function EditProfileScreen() {
 
       {savedToast ? (
         <View style={[styles.savedPill, { backgroundColor: theme.sage }]}>
-          <Ionicons name="checkmark-circle" size={15} color="#2E6A47" />
-          <Text style={[typography.captionStrong, { color: '#242120' }]}>{savedToast}</Text>
+          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+          <Text style={[typography.captionStrong, { color: theme.text }]}>{savedToast}</Text>
         </View>
       ) : null}
 

@@ -539,8 +539,8 @@ export default function PlanDetailScreen() {
         <View style={[styles.bodySheet, { backgroundColor: theme.background }]}>
           {inlineFeedback ? (
             <View style={[styles.feedbackPill, { backgroundColor: theme.sage }]}>
-              <Ionicons name="checkmark-circle" size={15} color="#2E6A47" />
-              <Text style={[typography.captionStrong, { color: '#242120' }]}>{inlineFeedback}</Text>
+              <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+              <Text style={[typography.captionStrong, { color: theme.text }]}>{inlineFeedback}</Text>
             </View>
           ) : null}
 
@@ -588,12 +588,20 @@ export default function PlanDetailScreen() {
 
           {/* Pending / Declined / Joined Status Callout */}
           {model.myRequestStatus === 'pending' ? (
-            <Card style={[styles.statusCard, { backgroundColor: '#F8ECD7', borderColor: '#E5CFA2' }]}>
+            <Card
+              style={[
+                styles.statusCard,
+                {
+                  backgroundColor: theme.warningSoft,
+                  borderColor: theme.mode === 'dark' ? 'rgba(229, 190, 122, 0.35)' : '#E5CFA2',
+                },
+              ]}
+            >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Ionicons name="time-outline" size={20} color="#9A631A" />
-                <Text style={[typography.h3, { color: '#242120', flex: 1 }]}>Request Pending</Text>
+                <Ionicons name="time-outline" size={20} color={theme.warning} />
+                <Text style={[typography.h3, { color: theme.text, flex: 1 }]}>Request Pending</Text>
               </View>
-              <Text style={[typography.caption, { color: '#544E4B' }]}>
+              <Text style={[typography.caption, { color: theme.textSecondary }]}>
                 Waiting for {model.hostFirstName} to review your request. You&apos;ll be notified as soon as there&apos;s an update.
               </Text>
               <Button title="Withdraw request" variant="outline" size="sm" onPress={handleWithdraw} />
@@ -914,9 +922,9 @@ export default function PlanDetailScreen() {
                 <Text style={[typography.body, { color: theme.textSecondary, textAlign: 'center' }]}>
                   Your request has been sent to {model.hostFirstName}. You&apos;ll be notified when there&apos;s an update.
                 </Text>
-                <View style={styles.pendingPill}>
-                  <Ionicons name="time-outline" size={14} color="#9A631A" />
-                  <Text style={[typography.captionStrong, { color: '#9A631A' }]}>Pending</Text>
+                <View style={[styles.pendingPill, { backgroundColor: theme.warningSoft }]}>
+                  <Ionicons name="time-outline" size={14} color={theme.warning} />
+                  <Text style={[typography.captionStrong, { color: theme.warning }]}>Pending</Text>
                 </View>
                 <View style={{ width: '100%', gap: 8, marginTop: 6 }}>
                   <Button
@@ -1259,7 +1267,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: radius.full,
-    backgroundColor: '#F8ECD7',
   },
   msgBubble: {
     maxWidth: '82%',

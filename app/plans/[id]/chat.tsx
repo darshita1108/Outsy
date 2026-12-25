@@ -458,8 +458,8 @@ export default function PlanChatScreen() {
                   </Text>
                   {privateAddress ? (
                     <View style={[styles.privatePill, { backgroundColor: theme.blush }]}>
-                      <Ionicons name="lock-closed" size={13} color="#242120" />
-                      <Text style={[typography.micro, { color: '#242120', flex: 1 }]}>
+                      <Ionicons name="lock-closed" size={13} color={theme.text} />
+                      <Text style={[typography.micro, { color: theme.text, flex: 1 }]}>
                         {privateAddress}
                       </Text>
                     </View>

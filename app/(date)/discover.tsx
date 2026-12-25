@@ -200,7 +200,7 @@ export default function DateDiscoverScreen() {
                 onPress={() => handleAction('like')}
                 style={[styles.circleBtn, { backgroundColor: theme.primary, borderColor: theme.primary }]}
               >
-                <Ionicons name="heart" size={26} color="#FFFFFF" />
+                <Ionicons name="heart" size={26} color={theme.primaryText} />
               </Pressable>
             </View>
 

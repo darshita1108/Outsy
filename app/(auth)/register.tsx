@@ -121,7 +121,7 @@ export default function RegisterScreen() {
 
               <ConfigBanner />
 
-              <Card style={styles.card}>
+              <Card style={[styles.card, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}>
                 <View style={{ gap: 4 }}>
                   <Text style={[typography.h1, { color: theme.text, textAlign: 'center' }]}>
                     Create your account
@@ -254,8 +254,8 @@ const styles = StyleSheet.create({
   },
   card: {
     gap: spacing.lg,
-    backgroundColor: 'rgba(250, 246, 241, 0.96)',
     borderRadius: radius.xl,
+    borderWidth: 1,
     ...shadows.elevated,
   },
   banner: {

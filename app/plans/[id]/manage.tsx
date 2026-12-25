@@ -294,8 +294,8 @@ export default function ManagePlanScreen() {
 
       {actionMsg ? (
         <View style={[styles.toastBar, { backgroundColor: theme.sage }]}>
-          <Ionicons name="checkmark-circle" size={16} color="#2E6A47" />
-          <Text style={[typography.captionStrong, { color: '#242120' }]}>{actionMsg}</Text>
+          <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+          <Text style={[typography.captionStrong, { color: theme.text }]}>{actionMsg}</Text>
         </View>
       ) : null}
 
@@ -336,8 +336,8 @@ export default function ManagePlanScreen() {
           </Text>
           {privateAddress ? (
             <View style={[styles.privateBox, { backgroundColor: theme.blush }]}>
-              <Ionicons name="lock-closed" size={14} color="#242120" />
-              <Text style={[typography.micro, { color: '#242120', flex: 1 }]}>
+              <Ionicons name="lock-closed" size={14} color={theme.text} />
+              <Text style={[typography.micro, { color: theme.text, flex: 1 }]}>
                 Private address (only visible to you &amp; accepted participants): {privateAddress}
               </Text>
             </View>
@@ -412,9 +412,9 @@ export default function ManagePlanScreen() {
         </View>
 
         {spots.isFull && pendingRequests.length > 0 ? (
-          <View style={[styles.warnBox, { backgroundColor: '#F8ECD7' }]}>
-            <Ionicons name="alert-circle-outline" size={16} color="#9A631A" />
-            <Text style={[typography.caption, { color: '#242120', flex: 1 }]}>
+          <View style={[styles.warnBox, { backgroundColor: theme.warningSoft }]}>
+            <Ionicons name="alert-circle-outline" size={16} color={theme.warning} />
+            <Text style={[typography.caption, { color: theme.text, flex: 1 }]}>
               Your plan is full. Accept is disabled until you increase spots or remove a participant.
             </Text>
           </View>

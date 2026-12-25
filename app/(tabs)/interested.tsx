@@ -94,7 +94,7 @@ export default function InterestedScreen() {
         </View>
         {savedPlans.length > 0 ? (
           <View style={[styles.countPill, { backgroundColor: theme.sage }]}>
-            <Text style={[typography.captionStrong, { color: '#242120' }]}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>
               {savedPlans.length} saved
             </Text>
           </View>

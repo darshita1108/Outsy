@@ -526,20 +526,20 @@ export default function OnboardingScreen() {
                 onPress={() => removeCustomInterest(label)}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove custom interest ${label}`}
-                style={[styles.customChip, { backgroundColor: '#242120', borderColor: '#242120' }]}
+                style={[styles.customChip, { backgroundColor: theme.primary, borderColor: theme.primary }]}
               >
-                <Text style={[typography.captionStrong, { color: '#FAF6F1' }]}>{label}</Text>
-                <Ionicons name="close-circle" size={15} color="#FAF6F1" />
+                <Text style={[typography.captionStrong, { color: theme.primaryText }]}>{label}</Text>
+                <Ionicons name="close-circle" size={15} color={theme.primaryText} />
               </Pressable>
             ))}
             <Pressable
               onPress={() => setCustomSheetOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Add a custom interest"
-              style={[styles.addCustomChip, { borderColor: '#E7795D', backgroundColor: '#F3EAE2' }]}
+              style={[styles.addCustomChip, { borderColor: theme.coral, backgroundColor: theme.surfaceMuted }]}
             >
-              <Ionicons name="add" size={16} color="#E7795D" />
-              <Text style={[typography.captionStrong, { color: '#242120' }]}>Anything else</Text>
+              <Ionicons name="add" size={16} color={theme.coral} />
+              <Text style={[typography.captionStrong, { color: theme.text }]}>Anything else</Text>
             </Pressable>
           </View>
 
@@ -568,7 +568,7 @@ export default function OnboardingScreen() {
         >
           <Pressable
             onPress={(e) => e.stopPropagation()}
-            style={[styles.customSheet, { backgroundColor: '#FFFFFF', borderColor: theme.border, zIndex: 20 }]}
+            style={[styles.customSheet, { backgroundColor: theme.surface, borderColor: theme.border, zIndex: 20 }]}
           >
             <Text style={[typography.h1, { color: theme.text }]}>Add an interest</Text>
             <Text style={[typography.caption, { color: theme.textMuted }]}>

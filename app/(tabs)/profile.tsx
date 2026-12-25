@@ -243,8 +243,8 @@ export default function ProfileTabScreen() {
 
       {toast ? (
         <View style={[styles.toastPill, { backgroundColor: theme.sage }]}>
-          <Ionicons name="checkmark-circle" size={15} color="#2E6A47" />
-          <Text style={[typography.captionStrong, { color: '#242120' }]}>{toast}</Text>
+          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+          <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
         </View>
       ) : null}
 
@@ -309,13 +309,21 @@ export default function ProfileTabScreen() {
 
       {/* Weighted Profile Completion Card (hidden politely at 100%) */}
       {completion.percent < 100 ? (
-        <Card style={[styles.completionCard, { backgroundColor: theme.blush, borderColor: theme.mutedRose }]}>
+        <Card
+          style={[
+            styles.completionCard,
+            {
+              backgroundColor: theme.blush,
+              borderColor: theme.mode === 'dark' ? 'rgba(216, 169, 167, 0.35)' : theme.mutedRose,
+            },
+          ]}
+        >
           <View style={styles.rowBetween}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[typography.bodyStrong, { color: '#242120' }]}>
+              <Text style={[typography.bodyStrong, { color: theme.text }]}>
                 Your profile is {completion.percent}% complete
               </Text>
-              <Text style={[typography.caption, { color: '#544E4B' }]}>
+              <Text style={[typography.caption, { color: theme.textSecondary }]}>
                 Next: Add {completion.incompleteSections[0]?.label.toLowerCase()}
               </Text>
             </View>
@@ -325,11 +333,19 @@ export default function ProfileTabScreen() {
               onPress={() => openEditor(completion.nextSection ?? undefined)}
             />
           </View>
-          <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressTrack,
+              {
+                backgroundColor:
+                  theme.mode === 'dark' ? 'rgba(250, 246, 241, 0.16)' : 'rgba(36, 33, 32, 0.14)',
+              },
+            ]}
+          >
             <View
               style={[
                 styles.progressFill,
-                { width: `${completion.percent}%`, backgroundColor: '#242120' },
+                { width: `${completion.percent}%`, backgroundColor: theme.primary },
               ]}
             />
           </View>
@@ -434,7 +450,7 @@ export default function ProfileTabScreen() {
                   },
                 ]}
               >
-                {isFav ? <Ionicons name="star" size={12} color="#2E6A47" /> : null}
+                {isFav ? <Ionicons name="star" size={12} color={theme.success} /> : null}
                 <Text style={[typography.captionStrong, { color: theme.text }]}>{tag}</Text>
               </View>
             );

@@ -24,6 +24,7 @@ import { computeSharedInterests } from '../../src/lib/profileCompletion';
 import { normalizeError } from '../../src/lib/supabase';
 import { useAuthStore } from '../../src/store/authStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
+import { useTheme } from '../../src/store/themeStore';
 import { DEMO_PEOPLE } from '../../src/data/demoData';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
 import { colors, spacing, typography } from '../../src/theme/tokens';
@@ -31,6 +32,7 @@ import { colors, spacing, typography } from '../../src/theme/tokens';
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const theme = useTheme();
   const { user } = useAuthStore();
   const outsee = useOutseeStore();
   const openOrCreateDM = outsee.openOrCreateDirectConversation;
@@ -66,8 +68,8 @@ export default function UserProfileScreen() {
         {(demoPerson.interests ?? []).length > 0 ? (
           <>
             {computeSharedInterests(viewerInterests, demoPerson.interests!).length > 0 ? (
-              <Card style={{ gap: spacing.sm, backgroundColor: '#DCE6D9' }}>
-                <Text style={[styles.sectionTitle, { color: '#242120' }]}>You Both Like</Text>
+              <Card style={{ gap: spacing.sm, backgroundColor: theme.sage }}>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>You Both Like</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {computeSharedInterests(viewerInterests, demoPerson.interests!).map((tag) => (
                     <Badge key={`shared-${tag}`} label={tag} tone="success" />

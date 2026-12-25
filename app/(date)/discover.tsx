@@ -78,6 +78,7 @@ export default function DateDiscoverScreen() {
   const [draftFilters, setDraftFilters] = useState<DateDiscoverFilters>(dateStore.filters);
   const [toast, setToast] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [filterSliderDragging, setFilterSliderDragging] = useState(false);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -396,7 +397,13 @@ export default function DateDiscoverScreen() {
               Filters narrow results inside your mutually compatible matches.
             </Text>
 
-            <ScrollView contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.lg }}>
+            <ScrollView
+              scrollEnabled={!filterSliderDragging}
+              directionalLockEnabled
+              alwaysBounceHorizontal={false}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.lg }}
+            >
               <View style={{ gap: 8 }}>
                 <Text style={[typography.captionStrong, { color: theme.text }]}>ACTIVITY</Text>
                 <View style={styles.wrap}>
@@ -482,6 +489,7 @@ export default function DateDiscoverScreen() {
                 maxBound={Math.min(65, dateStore.prefs.preferredMaxAge)}
                 minValue={draftFilters.minAge ?? dateStore.prefs.preferredMinAge}
                 maxValue={draftFilters.maxAge ?? dateStore.prefs.preferredMaxAge}
+                onDragStateChange={setFilterSliderDragging}
                 onChange={(lo, hi) =>
                   setDraftFilters((prev) => ({ ...prev, minAge: lo, maxAge: hi }))
                 }

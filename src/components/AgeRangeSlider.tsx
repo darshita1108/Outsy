@@ -140,12 +140,16 @@ export function AgeRangeSlider({
   };
 
   // Native iOS / Android PanResponders created ONCE (never torn down mid-drag!)
+  // Capture + block native responder immediately so parent ScrollView / iOS swipe-back NEVER moves the screen!
   const startXRef = useRef(0);
   const makeNativePan = (thumb: 'min' | 'max') =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => Platform.OS !== 'web',
+      onStartShouldSetPanResponderCapture: () => Platform.OS !== 'web',
       onMoveShouldSetPanResponder: () => Platform.OS !== 'web',
+      onMoveShouldSetPanResponderCapture: () => Platform.OS !== 'web',
       onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
         setActiveThumb(thumb);
         onDragRef.current?.(true);
@@ -327,15 +331,17 @@ export function AgeRangeSlider({
         })}
       </View>
 
-      {/* One-tap quick range presets */}
+      {/* One-tap quick range presets (clamped strictly within minBound/maxBound) */}
       {showPresets ? (
         <View style={styles.presetsRow}>
-          {AGE_PRESETS.map((p) => {
-            const active = safeMin === p.min && safeMax === p.max;
+          {AGE_PRESETS.filter((p) => p.label === 'Any' || (p.max > minBound && p.min < maxBound)).map((p) => {
+            const targetMin = p.label === 'Any' ? minBound : Math.max(minBound, p.min);
+            const targetMax = p.label === 'Any' ? maxBound : Math.min(maxBound, p.max);
+            const active = safeMin === targetMin && safeMax === targetMax;
             return (
               <Pressable
                 key={p.label}
-                onPress={() => onChangeRef.current(p.min, p.max)}
+                onPress={() => onChangeRef.current(targetMin, targetMax)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={[

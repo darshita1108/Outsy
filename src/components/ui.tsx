@@ -27,6 +27,7 @@ import { resolveImageSource } from '../lib/imageSource';
 export function Screen({
   children,
   scroll = false,
+  scrollEnabled = true,
   maxWidth = 760,
   style,
   contentContainerStyle,
@@ -34,6 +35,7 @@ export function Screen({
 }: {
   children: React.ReactNode;
   scroll?: boolean;
+  scrollEnabled?: boolean;
   maxWidth?: number;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
@@ -54,6 +56,10 @@ export function Screen({
       {scroll ? (
         <ScrollView
           ref={scrollRef}
+          scrollEnabled={scrollEnabled}
+          directionalLockEnabled
+          alwaysBounceHorizontal={false}
+          showsHorizontalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollContent,
             containerStyle,

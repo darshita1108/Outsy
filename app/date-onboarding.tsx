@@ -78,6 +78,7 @@ export default function DateOnboardingScreen() {
   const [promptQ, setPromptQ] = useState<string>(existing.prompts?.[0]?.question ?? DATE_PROMPTS[0]);
   const [promptA, setPromptA] = useState(existing.prompts?.[0]?.answer ?? '');
   const [saving, setSaving] = useState(false);
+  const [sliderDragging, setSliderDragging] = useState(false);
 
   // Strict 18+ gate
   if (age !== null && age < 18) {
@@ -190,7 +191,7 @@ export default function DateOnboardingScreen() {
   };
 
   return (
-    <Screen scroll maxWidth={520} contentContainerStyle={styles.container}>
+    <Screen scroll scrollEnabled={!sliderDragging} maxWidth={520} contentContainerStyle={styles.container}>
       <View style={styles.topRow}>
         <Pressable
           onPress={() => (step > 0 ? setStep(step - 1) : router.back())}
@@ -388,6 +389,7 @@ export default function DateOnboardingScreen() {
               label="Preferred age range"
               minValue={minAge}
               maxValue={maxAge}
+              onDragStateChange={setSliderDragging}
               onChange={(lo, hi) => {
                 setMinAge(lo);
                 setMaxAge(hi);

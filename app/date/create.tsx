@@ -85,6 +85,7 @@ export default function CreateDatePlanScreen() {
   const [publishing, setPublishing] = useState(false);
   const [publishedPlan, setPublishedPlan] = useState<DatePlanRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [sliderDragging, setSliderDragging] = useState(false);
 
   const selectedCat =
     DATE_PLAN_CATEGORIES.find((c) => c.slug === categorySlug) ?? DATE_PLAN_CATEGORIES[0];
@@ -276,7 +277,7 @@ export default function CreateDatePlanScreen() {
   }
 
   return (
-    <Screen scroll maxWidth={680} contentContainerStyle={styles.container}>
+    <Screen scroll scrollEnabled={!sliderDragging} maxWidth={680} contentContainerStyle={styles.container}>
       {/* Top Progress Header */}
       <View style={styles.topBar}>
         <Pressable
@@ -493,6 +494,7 @@ export default function CreateDatePlanScreen() {
               maxBound={me.preferredMaxAge}
               minValue={planMinAge}
               maxValue={planMaxAge}
+              onDragStateChange={setSliderDragging}
               onChange={(lo, hi) => {
                 setPlanMinAge(lo);
                 setPlanMaxAge(hi);

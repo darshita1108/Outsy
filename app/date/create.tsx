@@ -18,9 +18,12 @@ import {
   clampPlanRangeWithinSaved,
   DATE_BUDGET_OPTIONS,
   DATE_PLAN_CATEGORIES,
+  DATE_PRESET_INTROS,
+  DATE_VIBE_OPTIONS,
   DATING_INTENTION_LABELS,
   type AttractionOption,
   type DatePlanRecord,
+  type DateVibe,
   type DatingIntention,
 } from '../../src/lib/dateCompatibility';
 import { getActiveDateUserProfile } from '../../src/lib/dateUserHelper';
@@ -69,6 +72,7 @@ export default function CreateDatePlanScreen() {
   const [venueName, setVenueName] = useState(existingDraft?.venueName ?? '');
   const [locationTbd, setLocationTbd] = useState(existingDraft?.locationTbd ?? false);
   const [budgetLabel, setBudgetLabel] = useState(existingDraft?.budgetLabel ?? '₹500–₹1,000');
+  const [vibe, setVibe] = useState<DateVibe>(existingDraft?.vibe ?? 'chill');
   const [coverImageUrl, setCoverImageUrl] = useState(existingDraft?.coverImageUrl ?? '');
   const [planMinAge, setPlanMinAge] = useState(existingDraft?.planMinAge ?? me.preferredMinAge);
   const [planMaxAge, setPlanMaxAge] = useState(existingDraft?.planMaxAge ?? me.preferredMaxAge);
@@ -106,6 +110,7 @@ export default function CreateDatePlanScreen() {
       venueName,
       locationTbd,
       budgetLabel,
+      vibe,
       coverImageUrl: resolvedCover,
       planMinAge,
       planMaxAge,
@@ -221,6 +226,7 @@ export default function CreateDatePlanScreen() {
         intentionOverride,
         discloseIntention,
         verifiedOnly,
+        vibe,
         status: 'active',
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -400,8 +406,53 @@ export default function CreateDatePlanScreen() {
               value={title}
               onChangeText={setTitle}
             />
+            <View style={{ gap: 8 }}>
+              <Text style={[typography.captionStrong, { color: theme.text }]}>
+                Date vibe
+              </Text>
+              <View style={styles.wrap}>
+                {DATE_VIBE_OPTIONS.map((v) => (
+                  <Chip
+                    key={v.key}
+                    label={`${v.emoji} ${v.label}`}
+                    selected={vibe === v.key}
+                    onPress={() => setVibe(v.key)}
+                  />
+                ))}
+              </View>
+            </View>
+            <View style={{ gap: 8 }}>
+              <Text style={[typography.captionStrong, { color: theme.text }]}>
+                Ready-made intro (optional — tap one)
+              </Text>
+              <View style={{ gap: 6 }}>
+                {DATE_PRESET_INTROS.map((intro) => {
+                  const selected = description === intro;
+                  return (
+                    <Pressable
+                      key={intro}
+                      onPress={() => setDescription(selected ? '' : intro)}
+                      style={[
+                        styles.introOption,
+                        {
+                          backgroundColor: selected ? theme.blush : theme.surfaceMuted,
+                          borderColor: selected ? theme.coral : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[typography.caption, { color: theme.text, flex: 1 }]}>
+                        {intro}
+                      </Text>
+                      {selected ? (
+                        <Ionicons name="checkmark-circle" size={16} color={theme.coral} />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
             <Input
-              label="Short description (optional)"
+              label="Or write your own (optional)"
               placeholder="Tell someone a little about the date you're planning..."
               value={description}
               onChangeText={setDescription}
@@ -593,6 +644,10 @@ export default function CreateDatePlanScreen() {
             <View style={{ padding: spacing.lg, gap: 8 }}>
               <View style={styles.wrap}>
                 <Badge label={selectedCat.name} tone="accent" />
+                <Badge
+                  label={`${DATE_VIBE_OPTIONS.find((v) => v.key === vibe)?.emoji ?? ''} ${DATE_VIBE_OPTIONS.find((v) => v.key === vibe)?.label ?? 'Chill'}`}
+                  tone="neutral"
+                />
                 <Badge label="1 spot · 1-to-1" tone="success" />
                 {discloseIntention && intentionOverride ? (
                   <Badge label={DATING_INTENTION_LABELS[intentionOverride]} tone="neutral" />
@@ -648,6 +703,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  introOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    width: '100%',
+  },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   oneToOnePill: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.md },
   previewImg: { width: '100%', height: 220 },

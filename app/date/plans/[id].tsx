@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,11 +13,23 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Avatar, Badge, Button, Card, Chip, EmptyState, Screen } from '../../../src/components/ui';
+import {
+  VoicePlayer,
+  VoiceRecorder,
+  type VoiceRecordResult,
+  type VoiceRecorderHandle,
+} from '../../../src/components/VoiceComponents';
 import { DEMO_DATE_PLANS, DEMO_DATE_USERS } from '../../../src/data/dateDemoData';
 import {
+  computeDateChemistry,
+  DATE_CHECKIN_OPTIONS,
+  DATE_ICEBREAKERS,
+  DATE_VIBE_OPTIONS,
   DATING_INTENTION_LABELS,
   evaluateDateCompatibility,
   makeBlockPairKey,
+  type DateCheckInOutcome,
+  type DatePrivateFeedback,
 } from '../../../src/lib/dateCompatibility';
 import { getActiveDateUserProfile } from '../../../src/lib/dateUserHelper';
 import { resolveImageSource } from '../../../src/lib/imageSource';
@@ -47,7 +60,12 @@ export default function DatePlanDetailScreen() {
   const dateStore = useDateStore();
 
   const [introSheetOpen, setIntroSheetOpen] = useState(false);
+  const [selectedIcebreaker, setSelectedIcebreaker] = useState<string | null>(null);
   const [introText, setIntroText] = useState('');
+  const [voiceNote, setVoiceNote] = useState<VoiceRecordResult | null>(null);
+  const recorderRef = useRef<VoiceRecorderHandle>(null);
+  const [checkInOutcome, setCheckInOutcome] = useState<DateCheckInOutcome | null>(null);
+  const [feedback, setFeedback] = useState<DatePrivateFeedback>({});
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportNote, setReportNote] = useState('');
@@ -116,16 +134,26 @@ export default function DatePlanDetailScreen() {
   const linkedConv = Object.values(dateStore.conversations).find((c) => c.planId === plan.id) ?? null;
 
   const shared = computeSharedInterests(me.interests, plan.creatorInterests);
+  const chemistry = computeDateChemistry(me, creator, plan);
+  const vibeDef = plan.vibe ? DATE_VIBE_OPTIONS.find((v) => v.key === plan.vibe) : null;
+  const checkIn = dateStore.checkIns[plan.id] ?? null;
   const compat = isHost
     ? { compatible: true, reasons: [], distanceKm: null }
     : evaluateDateCompatibility({ plan, creator, viewer: me, blockedPairs });
 
-  const handleSendInterest = () => {
+  const handleSendInterest = async () => {
+    let finalVoice = voiceNote;
+    if (recorderRef.current?.isRecording()) {
+      finalVoice = await recorderRef.current.stopAndCapture();
+    }
     const res = dateStore.sendDateInterest({
       plan,
       creator,
       sender: me,
-      introductionMessage: introText,
+      icebreaker: selectedIcebreaker,
+      introductionMessage: introText.trim() || selectedIcebreaker || '',
+      voiceUri: finalVoice?.uri ?? null,
+      voiceDurationMs: finalVoice?.durationMs ?? null,
       blockedIds: outsee.blockedHostIds,
     });
     if (!res.ok) {
@@ -133,7 +161,9 @@ export default function DatePlanDetailScreen() {
       return;
     }
     setIntroSheetOpen(false);
+    setSelectedIcebreaker(null);
     setIntroText('');
+    setVoiceNote(null);
     flash('Date interest sent!');
   };
 
@@ -207,6 +237,7 @@ export default function DatePlanDetailScreen() {
           label={plan.status === 'cancelled' ? 'Cancelled' : plan.status === 'filled' ? 'Confirmed' : '1 spot open'}
           tone={plan.status === 'cancelled' ? 'error' : plan.status === 'filled' ? 'success' : 'neutral'}
         />
+        {vibeDef ? <Badge label={`${vibeDef.emoji} ${vibeDef.label}`} tone="neutral" /> : null}
         {plan.discloseIntention && plan.intentionOverride ? (
           <Badge label={DATING_INTENTION_LABELS[plan.intentionOverride]} tone="neutral" />
         ) : null}
@@ -254,7 +285,17 @@ export default function DatePlanDetailScreen() {
             ) : null}
           </View>
         </View>
-        {shared.length > 0 ? (
+        {chemistry.length > 0 && !isHost ? (
+          <View style={[styles.chemistryBox, { backgroundColor: theme.sage }]}>
+            <Text style={[typography.micro, { color: theme.success }]}>CHEMISTRY PREVIEW</Text>
+            {chemistry.map((line) => (
+              <View key={line} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="sparkles-outline" size={14} color={theme.success} />
+                <Text style={[typography.captionStrong, { color: theme.text }]}>{line}</Text>
+              </View>
+            ))}
+          </View>
+        ) : shared.length > 0 ? (
           <View style={{ gap: 6, paddingTop: 4 }}>
             <Text style={[typography.micro, { color: theme.success }]}>SHARED INTERESTS</Text>
             <View style={styles.wrap}>
@@ -289,6 +330,73 @@ export default function DatePlanDetailScreen() {
             />
           ) : (
             <Button title="Confirm Date" onPress={handleConfirm} />
+          )}
+        </Card>
+      ) : null}
+
+      {/* Post-Date Check-In ("How did it go?") — strictly private */}
+      {confirmation?.confirmationStatus === 'confirmed' && (isHost || confirmation.participantB === me.userId) ? (
+        <Card style={{ gap: spacing.sm }}>
+          <Text style={[typography.h3, { color: theme.text }]}>How did it go?</Text>
+          <Text style={[typography.micro, { color: theme.textMuted }]}>
+            Optional &amp; completely private — never a public rating.
+          </Text>
+          {checkIn?.responses[me.userId] ? (
+            <View style={{ gap: 4 }}>
+              <Badge
+                label={
+                  checkIn.resolvedStatus === 'completed'
+                    ? 'Completed (mutually confirmed!)'
+                    : 'Your check-in saved privately'
+                }
+                tone={checkIn.resolvedStatus === 'completed' ? 'success' : 'neutral'}
+              />
+            </View>
+          ) : (
+            <>
+              <View style={styles.wrap}>
+                {DATE_CHECKIN_OPTIONS.map((opt) => (
+                  <Chip
+                    key={opt.key}
+                    label={opt.label}
+                    selected={checkInOutcome === opt.key}
+                    onPress={() => setCheckInOutcome(opt.key)}
+                  />
+                ))}
+              </View>
+              {checkInOutcome === 'met' ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>
+                    Would you meet again? (private)
+                  </Text>
+                  <View style={styles.wrap}>
+                    {(['yes', 'maybe', 'no'] as const).map((ans) => (
+                      <Chip
+                        key={ans}
+                        label={ans.charAt(0).toUpperCase() + ans.slice(1)}
+                        selected={feedback.wouldMeetAgain === ans}
+                        onPress={() => setFeedback((f) => ({ ...f, wouldMeetAgain: ans }))}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {checkInOutcome ? (
+                <Button
+                  title="Save check-in"
+                  size="sm"
+                  onPress={() => {
+                    dateStore.submitDateCheckIn({
+                      planId: plan.id,
+                      userId: me.userId,
+                      outcome: checkInOutcome,
+                      feedback,
+                    });
+                    flash('Check-in saved privately');
+                  }}
+                />
+              ) : null}
+            </>
           )}
         </Card>
       ) : null}
@@ -363,6 +471,13 @@ export default function DatePlanDetailScreen() {
                     <Text style={[typography.caption, { color: theme.textSecondary }]}>
                       &ldquo;{req.introductionMessage}&rdquo;
                     </Text>
+                  ) : null}
+                  {req.voiceUri ? (
+                    <VoicePlayer
+                      localUri={req.voiceUri}
+                      durationMs={req.voiceDurationMs ?? 0}
+                      label="Voice intro"
+                    />
                   ) : null}
                   <Badge label={req.status.replace(/_/g, ' ')} tone="neutral" />
                 </View>
@@ -446,26 +561,53 @@ export default function DatePlanDetailScreen() {
         </View>
       ) : null}
 
-      {/* Send Interest Sheet */}
+      {/* Send Interest Sheet — Icebreakers + Optional Text + Voice Note! */}
       <Modal visible={introSheetOpen} transparent animationType="fade" onRequestClose={() => setIntroSheetOpen(false)}>
         <Pressable style={[styles.backdrop, { backgroundColor: theme.overlay }]} onPress={() => setIntroSheetOpen(false)}>
-          <Pressable onPress={(e) => e.stopPropagation()} style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[typography.h1, { color: theme.text }]}>Send Date Interest</Text>
-            <Text style={[typography.caption, { color: theme.textMuted }]}>
-              Add a short note for {plan.creatorName} (optional). Sending interest never opens a chat automatically.
-            </Text>
-            <TextInput
-              value={introText}
-              onChangeText={setIntroText}
-              placeholder="Hey! I'd love to join this date plan."
-              placeholderTextColor={theme.textMuted}
-              multiline
-              style={[styles.inputBox, { color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong }]}
-            />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Cancel" variant="outline" onPress={() => setIntroSheetOpen(false)} style={{ flex: 1 }} />
-              <Button title="Send Interest" onPress={handleSendInterest} style={{ flex: 1.5 }} />
-            </View>
+          <Pressable onPress={(e) => e.stopPropagation()} style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border, maxHeight: '88%' }]}>
+            <ScrollView contentContainerStyle={{ gap: spacing.md }} showsVerticalScrollIndicator={false}>
+              <Text style={[typography.h1, { color: theme.text }]}>Start with something!</Text>
+              <Text style={[typography.caption, { color: theme.textMuted }]}>
+                Pick an icebreaker, add a note or voice intro — all optional.
+              </Text>
+              <View style={styles.wrap}>
+                {DATE_ICEBREAKERS.map((ice) => (
+                  <Chip
+                    key={ice}
+                    label={ice}
+                    selected={selectedIcebreaker === ice}
+                    onPress={() => setSelectedIcebreaker(selectedIcebreaker === ice ? null : ice)}
+                  />
+                ))}
+              </View>
+              <TextInput
+                value={introText}
+                onChangeText={setIntroText}
+                placeholder="Or write a short personal note (optional)..."
+                placeholderTextColor={theme.textMuted}
+                multiline
+                style={[styles.inputBox, { color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong }]}
+              />
+              {voiceNote ? (
+                <VoicePlayer
+                  localUri={voiceNote.uri}
+                  durationMs={voiceNote.durationMs}
+                  waveform={voiceNote.waveform}
+                  label="Voice intro"
+                  onDelete={() => setVoiceNote(null)}
+                />
+              ) : (
+                <VoiceRecorder
+                  ref={recorderRef}
+                  label="Add a voice intro (optional)"
+                  onRecorded={setVoiceNote}
+                />
+              )}
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button title="Cancel" variant="outline" onPress={() => setIntroSheetOpen(false)} style={{ flex: 1 }} />
+                <Button title="Send Interest" onPress={handleSendInterest} style={{ flex: 1.5 }} />
+              </View>
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -555,6 +697,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chemistryBox: { gap: 6, padding: spacing.md, borderRadius: radius.md, marginTop: 4 },
   statusCard: { gap: spacing.sm, borderWidth: 1 },
   reqRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: spacing.sm, borderTopWidth: 1 },
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },

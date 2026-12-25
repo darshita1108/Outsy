@@ -28,6 +28,7 @@ import { fetchMyConversations } from '../../src/services/groupBuilderService';
 import { markAllNotificationsRead } from '../../src/services/notificationService';
 import { computeInboxUnreadCounts } from '../../src/lib/messaging';
 import { getPlanImageSource } from '../../src/lib/imageSource';
+import { VoicePlayer } from '../../src/components/VoiceComponents';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
 import { Alert } from '../../src/lib/alert';
 import { useAuthStore } from '../../src/store/authStore';
@@ -37,7 +38,7 @@ import { DEMO_NOTIFICATIONS, DEMO_PLANS, type DemoPlan } from '../../src/data/de
 import { useTheme } from '../../src/store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
-type InboxSection = 'messages' | 'groups';
+type InboxSection = 'messages' | 'groups' | 'requests';
 type FilterMode = 'all' | 'unread';
 
 interface GroupListItem {
@@ -190,6 +191,55 @@ export default function InboxScreen() {
     [allDirectList, allGroupList]
   );
 
+  // ── Section C: Social Join Requests (Received + Sent, with Voice Note playback!) ──
+  const planById = useMemo(() => {
+    const map = new Map<string, DemoPlan>();
+    DEMO_PLANS.forEach((p) => map.set(p.id, p));
+    outsee.createdPlans.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [outsee.createdPlans]);
+
+  const incomingRequestsList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return Object.entries(outsee.hostIncomingRequests)
+      .flatMap(([planId, reqs]) =>
+        reqs.map((req) => ({ ...req, planId, plan: planById.get(planId) ?? null }))
+      )
+      .filter((r) => {
+        if (filterMode === 'unread' && r.status !== 'pending') return false;
+        if (q) {
+          const hay = `${r.requesterName} ${r.message ?? ''} ${r.plan?.title ?? ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [outsee.hostIncomingRequests, planById, searchQuery, filterMode]);
+
+  const sentRequestsList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return Object.values(outsee.joinRequests)
+      .map((req) => ({ ...req, plan: planById.get(req.planId) ?? null }))
+      .filter((r) => {
+        if (filterMode === 'unread' && r.status !== 'pending') return false;
+        if (q) {
+          const hay = `${r.message ?? ''} ${r.plan?.title ?? ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }, [outsee.joinRequests, planById, searchQuery, filterMode]);
+
+  const pendingRequestsCount = useMemo(
+    () =>
+      Object.values(outsee.hostIncomingRequests)
+        .flat()
+        .filter((r) => r.status === 'pending').length +
+      Object.values(outsee.joinRequests).filter((r) => r.status === 'pending').length,
+    [outsee.hostIncomingRequests, outsee.joinRequests]
+  );
+
   const notifications = useMemo(
     () =>
       demoEnabled
@@ -249,11 +299,12 @@ export default function InboxScreen() {
         </View>
       </View>
 
-      {/* Two Clear Primary Tabs: Messages · Plan Groups (with separate unread counts!) */}
+      {/* Three Clear Primary Tabs: Messages · Plan Groups · Requests (separate counts!) */}
       <View style={[styles.tabBar, { backgroundColor: theme.surfaceMuted }]}>
         {([
           { key: 'messages', label: 'Messages', unread: unreadCounts.directUnread },
-          { key: 'groups', label: 'Plan Groups', unread: unreadCounts.groupUnread },
+          { key: 'groups', label: 'Groups', unread: unreadCounts.groupUnread },
+          { key: 'requests', label: 'Requests', unread: pendingRequestsCount },
         ] as const).map((t) => {
           const active = section === t.key;
           return (
@@ -369,7 +420,7 @@ export default function InboxScreen() {
                         {conv.otherUserName}
                       </Text>
                       {conv.otherUserVerified ? (
-                        <Ionicons name="checkmark-circle" size={14} color="#2E6A47" />
+                        <Ionicons name="checkmark-circle" size={14} color={theme.success} />
                       ) : null}
                       {conv.muted ? (
                         <Ionicons name="notifications-off-outline" size={13} color={theme.textMuted} />
@@ -525,6 +576,155 @@ export default function InboxScreen() {
                 </Pressable>
               </Pressable>
             ))}
+          </View>
+        )
+      ) : null}
+
+      {/* ── SECTION C: SOCIAL JOIN REQUESTS (Received + Sent + Voice playback!) ── */}
+      {section === 'requests' ? (
+        incomingRequestsList.length === 0 && sentRequestsList.length === 0 ? (
+          <EmptyState
+            icon="paper-plane-outline"
+            title="No join requests yet"
+            message="Requests you send to join Social plans and incoming requests for your hosted plans both appear here."
+            actionLabel="Discover Plans"
+            onAction={() => router.push('/(tabs)/explore')}
+          />
+        ) : (
+          <View style={{ gap: spacing.md }}>
+            {incomingRequestsList.length > 0 ? (
+              <View style={{ gap: spacing.xs + 2 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>
+                  RECEIVED REQUESTS ({incomingRequestsList.length})
+                </Text>
+                {incomingRequestsList.map((req) => (
+                  <Card key={req.id} style={{ gap: spacing.sm }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Avatar uri={req.requesterAvatar} name={req.requesterName} size={44} />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[typography.bodyStrong, { color: theme.text }]}>
+                          {req.requesterName}
+                        </Text>
+                        <Text style={[typography.micro, { color: theme.textMuted }]} numberOfLines={1}>
+                          {`Requested to join "${req.plan?.title ?? 'your plan'}"`}
+                        </Text>
+                      </View>
+                      <Badge
+                        label={req.status}
+                        tone={
+                          req.status === 'accepted'
+                            ? 'success'
+                            : req.status === 'declined'
+                            ? 'error'
+                            : 'warning'
+                        }
+                      />
+                    </View>
+                    {req.message ? (
+                      <Text style={[typography.caption, { color: theme.textSecondary }]}>
+                        &ldquo;{req.message}&rdquo;
+                      </Text>
+                    ) : null}
+                    {(req as any).voiceUri ? (
+                      <VoicePlayer
+                        localUri={(req as any).voiceUri}
+                        durationMs={(req as any).voiceDurationMs ?? 0}
+                        label="Voice intro"
+                      />
+                    ) : null}
+                    {req.status === 'pending' ? (
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <Button
+                          title="Accept"
+                          size="sm"
+                          onPress={() => {
+                            const res = outsee.acceptIncomingRequest(req.planId, req.id);
+                            if (!res.ok) Alert.alert('Cannot accept', res.error);
+                          }}
+                        />
+                        <Button
+                          title="Decline"
+                          size="sm"
+                          variant="outline"
+                          onPress={() => outsee.declineIncomingRequest(req.planId, req.id)}
+                        />
+                        <Button
+                          title="Manage Plan"
+                          size="sm"
+                          variant="ghost"
+                          onPress={() => router.push(`/plans/${req.planId}/manage` as never)}
+                        />
+                      </View>
+                    ) : null}
+                  </Card>
+                ))}
+              </View>
+            ) : null}
+
+            {sentRequestsList.length > 0 ? (
+              <View style={{ gap: spacing.xs + 2 }}>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>
+                  SENT REQUESTS ({sentRequestsList.length})
+                </Text>
+                {sentRequestsList.map((req) => (
+                  <Card
+                    key={req.id}
+                    style={{ gap: spacing.sm }}
+                    onPress={() => router.push(`/plans/${req.planId}` as never)}
+                  >
+                    <View style={styles.rowBetween}>
+                      <Text style={[typography.bodyStrong, { color: theme.text, flex: 1 }]} numberOfLines={1}>
+                        {req.plan?.title ?? 'Social plan'}
+                      </Text>
+                      <Badge
+                        label={req.status}
+                        tone={
+                          req.status === 'accepted'
+                            ? 'success'
+                            : req.status === 'declined' || req.status === 'withdrawn'
+                            ? 'error'
+                            : 'warning'
+                        }
+                      />
+                    </View>
+                    {req.message ? (
+                      <Text style={[typography.caption, { color: theme.textSecondary }]}>
+                        &ldquo;{req.message}&rdquo;
+                      </Text>
+                    ) : null}
+                    {req.voiceUri ? (
+                      <VoicePlayer
+                        localUri={req.voiceUri}
+                        durationMs={req.voiceDurationMs ?? 0}
+                        label="Your voice note"
+                      />
+                    ) : null}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <Text style={[typography.micro, { color: theme.textMuted }]}>
+                        {`Sent ${formatDistanceToNow(new Date(req.createdAt), { addSuffix: true })}`}
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {req.status === 'pending' ? (
+                          <Button
+                            title="Withdraw"
+                            size="sm"
+                            variant="outline"
+                            onPress={() => outsee.withdrawJoinRequestLocal(req.planId)}
+                          />
+                        ) : null}
+                        {req.status === 'accepted' ? (
+                          <Button
+                            title="Open Group"
+                            size="sm"
+                            onPress={() => router.push(`/plans/${req.planId}/chat` as never)}
+                          />
+                        ) : null}
+                      </View>
+                    </View>
+                  </Card>
+                ))}
+              </View>
+            ) : null}
           </View>
         )
       ) : null}

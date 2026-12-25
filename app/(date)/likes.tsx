@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { Avatar, Badge, Button, Card, EmptyState, Screen } from '../../src/components/ui';
 import { DEMO_DATE_PLANS } from '../../src/data/dateDemoData';
 import { resolveImageSource } from '../../src/lib/imageSource';
+import { VoicePlayer } from '../../src/components/VoiceComponents';
 import { Alert } from '../../src/lib/alert';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDateStore } from '../../src/store/dateStore';
@@ -13,7 +14,7 @@ import { useOutseeStore } from '../../src/store/outseeStore';
 import { useTheme } from '../../src/store/themeStore';
 import { radius, spacing, typography } from '../../src/theme/tokens';
 
-type SectionKey = 'saved' | 'sent' | 'received' | 'confirmed';
+type SectionKey = 'saved' | 'sent' | 'received' | 'confirming' | 'confirmed';
 
 export default function DateInterestedScreen() {
   const router = useRouter();
@@ -51,6 +52,16 @@ export default function DateInterestedScreen() {
     [dateStore.interests, userId]
   );
 
+  const confirmingConfs = useMemo(
+    () =>
+      Object.values(dateStore.confirmations).filter(
+        (c) =>
+          (c.confirmationStatus === 'pending' || c.confirmationStatus === 'reconfirmation_required') &&
+          (c.participantA === userId || c.participantB === userId)
+      ),
+    [dateStore.confirmations, userId]
+  );
+
   const confirmedConfs = useMemo(
     () =>
       Object.values(dateStore.confirmations).filter(
@@ -65,6 +76,7 @@ export default function DateInterestedScreen() {
     { key: 'saved', label: 'Saved', count: savedPlans.length },
     { key: 'sent', label: 'Sent', count: sentInterests.length },
     { key: 'received', label: 'Received', count: receivedInterests.length },
+    { key: 'confirming', label: 'Confirming', count: confirmingConfs.length },
     { key: 'confirmed', label: 'Confirmed', count: confirmedConfs.length },
   ];
 
@@ -127,9 +139,9 @@ export default function DateInterestedScreen() {
                 <Text style={[typography.micro, { color: theme.textMuted }]}>
                   {`${format(new Date(plan.startsAt), 'EEE, d MMM · h:mm a')} · ${plan.area}`}
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
                   <Button
-                    title="View & Send Interest"
+                    title="Send Interest"
                     size="sm"
                     onPress={() => router.push(`/date/plans/${plan.id}` as never)}
                   />
@@ -180,6 +192,13 @@ export default function DateInterestedScreen() {
                   <Text style={[typography.caption, { color: theme.textSecondary }]}>
                     &ldquo;{item.introductionMessage}&rdquo;
                   </Text>
+                ) : null}
+                {item.voiceUri ? (
+                  <VoicePlayer
+                    localUri={item.voiceUri}
+                    durationMs={item.voiceDurationMs ?? 0}
+                    label="Your voice intro"
+                  />
                 ) : null}
                 <Text style={[typography.micro, { color: theme.textMuted }]}>
                   {`Sent ${format(new Date(item.createdAt), 'd MMM · h:mm a')}`}
@@ -267,7 +286,42 @@ export default function DateInterestedScreen() {
         )
       ) : null}
 
-      {/* D. Confirmed Dates */}
+      {/* D. Awaiting Mutual Confirmation */}
+      {section === 'confirming' ? (
+        confirmingConfs.length === 0 ? (
+          <EmptyState
+            icon="time-outline"
+            title="Nothing awaiting confirmation"
+            message="When a host accepts a Date interest, both people confirm here before chat opens."
+            actionLabel="Explore Date Plans"
+            onAction={() => router.push('/(date)/discover')}
+          />
+        ) : (
+          confirmingConfs.map((conf) => {
+            const plan = planLookup.get(conf.planId);
+            return (
+              <Card key={conf.id} style={{ gap: 8 }}>
+                <View style={styles.rowBetween}>
+                  <Text style={[typography.h3, { color: theme.text, flex: 1 }]}>
+                    {plan?.title ?? 'Date plan'}
+                  </Text>
+                  <Badge label="Awaiting confirm" tone="warning" />
+                </View>
+                <Text style={[typography.caption, { color: theme.textSecondary }]}>
+                  Confirm to unlock your private 1:1 Date chat.
+                </Text>
+                <Button
+                  title="Open & Confirm"
+                  size="sm"
+                  onPress={() => router.push(`/date/plans/${conf.planId}` as never)}
+                />
+              </Card>
+            );
+          })
+        )
+      ) : null}
+
+      {/* E. Confirmed Dates */}
       {section === 'confirmed' ? (
         confirmedConfs.length === 0 ? (
           <EmptyState

@@ -351,7 +351,12 @@ export default function PlanDetailScreen() {
             finalVoice.waveform
           ).catch(() => {});
         }
-        outsee.createJoinRequestLocal(model.id, joinNote);
+        outsee.createJoinRequestLocal(
+          model.id,
+          joinNote,
+          finalVoice?.uri ?? null,
+          finalVoice?.durationMs ?? null
+        );
         queryClient.invalidateQueries({ queryKey: ['plan-detail', id] });
         queryClient.invalidateQueries({ queryKey: ['my-plans'] });
         setRequestStep('success');

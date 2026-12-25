@@ -9,8 +9,11 @@ import {
   isMaterialDatePlanChange,
   makeBlockPairKey,
   makeDateNotifyDedupeKey,
+  resolveDateCheckInStatus,
   validateDateAgeRange,
   type AttractionOption,
+  type DateCheckInOutcome,
+  type DateCheckInRecord,
   type DateConfirmationRecord,
   type DateConversationRecord,
   type DateDiscoverFilters,
@@ -19,7 +22,9 @@ import {
   type DateModeStatus,
   type DateNotificationRecord,
   type DatePlanRecord,
+  type DatePrivateFeedback,
   type DateUserProfile,
+  type DateVibe,
   type DatingIntention,
   type GenderIdentity,
 } from '../lib/dateCompatibility';
@@ -37,6 +42,7 @@ export interface DatePlanDraft {
   venueName: string;
   locationTbd: boolean;
   budgetLabel: string;
+  vibe?: DateVibe | null;
   coverImageUrl: string;
   planMinAge: number;
   planMaxAge: number;
@@ -89,6 +95,7 @@ interface PersistedDateState {
   confirmations: Record<string, DateConfirmationRecord>; // keyed by planId (1:1 guaranteed!)
   conversations: Record<string, DateConversationRecord>; // keyed by conversation.id
   messagesByConv: Record<string, DateMessageRecord[]>;
+  checkIns: Record<string, DateCheckInRecord>; // keyed by planId
   notifications: DateNotificationRecord[];
   reports: DateReportRecord[];
 }
@@ -124,6 +131,7 @@ const EMPTY_STATE: PersistedDateState = {
   confirmations: {},
   conversations: {},
   messagesByConv: {},
+  checkIns: {},
   notifications: [],
   reports: [],
 };
@@ -182,6 +190,9 @@ interface DateStoreActions {
     creator: DateUserProfile;
     sender: DateUserProfile;
     introductionMessage: string;
+    icebreaker?: string | null;
+    voiceUri?: string | null;
+    voiceDurationMs?: number | null;
     blockedIds: string[];
   }) => { ok: true; interest: DateInterestRecord } | { ok: false; error: string };
   withdrawDateInterest: (interestId: string, actorId: string) => { ok: true } | { ok: false; error: string };
@@ -201,9 +212,17 @@ interface DateStoreActions {
     conversationId: string;
     senderId: string;
     text: string;
+    voiceUri?: string | null;
+    voiceDurationMs?: number | null;
     blockedIds: string[];
     simulateFail?: boolean;
   }) => { ok: true; message: DateMessageRecord } | { ok: false; error: string };
+  submitDateCheckIn: (params: {
+    planId: string;
+    userId: string;
+    outcome: DateCheckInOutcome;
+    feedback?: DatePrivateFeedback;
+  }) => DateCheckInRecord;
   retryDateMessage: (conversationId: string, messageId: string) => void;
   markDateConvRead: (conversationId: string, userId: string) => void;
   toggleMuteDateConv: (conversationId: string, userId: string) => void;
@@ -470,7 +489,7 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
     return { ok: true };
   },
 
-  sendDateInterest: ({ plan, creator, sender, introductionMessage, blockedIds }) => {
+  sendDateInterest: ({ plan, creator, sender, introductionMessage, icebreaker, voiceUri, voiceDurationMs, blockedIds }) => {
     if (plan.creatorId === sender.userId) {
       return { ok: false, error: 'You cannot send interest to your own Date plan.' };
     }
@@ -500,7 +519,10 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
       senderVerified: sender.verified,
       senderInterests: sender.interests,
       senderBio: sender.bio,
+      icebreaker: icebreaker ?? null,
       introductionMessage: introductionMessage.trim().slice(0, 500),
+      voiceUri: voiceUri ?? null,
+      voiceDurationMs: voiceDurationMs ?? null,
       status: 'pending',
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -824,9 +846,9 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
     });
   },
 
-  sendDateMessage: ({ conversationId, senderId, text, blockedIds, simulateFail }) => {
+  sendDateMessage: ({ conversationId, senderId, text, voiceUri, voiceDurationMs, blockedIds, simulateFail }) => {
     const clean = text.trim();
-    if (!clean) return { ok: false, error: 'Message cannot be empty.' };
+    if (!clean && !voiceUri) return { ok: false, error: 'Message cannot be empty.' };
     if (clean.length > 2000) return { ok: false, error: 'Message is too long (max 2,000 characters).' };
 
     const conv = get().conversations[conversationId];
@@ -847,9 +869,12 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
       conversationId,
       senderId,
       text: clean,
+      voiceUri: voiceUri ?? null,
+      voiceDurationMs: voiceDurationMs ?? null,
       createdAt: new Date().toISOString(),
       status: simulateFail ? 'failed' : 'sent',
     };
+    const preview = clean || 'Voice note';
 
     set((s) => {
       const existing = s.messagesByConv[conversationId] ?? [];
@@ -874,7 +899,7 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
           [conversationId]: {
             ...conv,
             unreadBy,
-            lastMessagePreview: simulateFail ? conv.lastMessagePreview : clean,
+            lastMessagePreview: simulateFail ? conv.lastMessagePreview : preview,
             lastMessageAt: simulateFail ? conv.lastMessageAt : msg.createdAt,
             updatedAt: msg.createdAt,
           },
@@ -886,6 +911,47 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
     });
 
     return simulateFail ? { ok: false, error: 'Failed to send. Tap to retry.' } : { ok: true, message: msg };
+  },
+
+  submitDateCheckIn: ({ planId, userId, outcome, feedback }) => {
+    const existing = get().checkIns[planId];
+    const conf = get().confirmations[planId];
+    const responses: Record<string, DateCheckInOutcome> = {
+      ...(existing?.responses ?? {}),
+      [userId]: outcome,
+    };
+    const feedbackMap: Record<string, DatePrivateFeedback> = {
+      ...(existing?.feedback ?? {}),
+      ...(feedback ? { [userId]: feedback } : {}),
+    };
+    const resolvedStatus = conf
+      ? resolveDateCheckInStatus(responses, [conf.participantA, conf.participantB])
+      : 'pending';
+    const rec: DateCheckInRecord = {
+      planId,
+      responses,
+      feedback: feedbackMap,
+      resolvedStatus,
+      updatedAt: new Date().toISOString(),
+    };
+    set((s) => {
+      const createdPlans = { ...s.createdPlans };
+      if (resolvedStatus === 'completed' && createdPlans[planId]) {
+        createdPlans[planId] = {
+          ...createdPlans[planId],
+          status: 'completed',
+          updatedAt: rec.updatedAt,
+        };
+      }
+      const next = {
+        ...s,
+        createdPlans,
+        checkIns: { ...s.checkIns, [planId]: rec },
+      };
+      persist(next);
+      return next;
+    });
+    return rec;
   },
 
   retryDateMessage: (conversationId, messageId) => {

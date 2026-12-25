@@ -9,8 +9,8 @@ import { resolveImageSource } from '../src/lib/imageSource';
 import {
   ATTRACTION_LABELS,
   DATE_DISTANCE_OPTIONS,
+  DATE_PERSONALITY_PROMPTS,
   DATE_PLAN_CATEGORIES,
-  DATE_PROMPTS,
   DATING_INTENTION_LABELS,
   GENDER_IDENTITY_LABELS,
   validateDateAgeRange,
@@ -75,8 +75,9 @@ export default function DateOnboardingScreen() {
   const [maxDistanceKm, setMaxDistanceKm] = useState(existing.preferredDistanceKm || 25);
   const [activities, setActivities] = useState<string[]>(existing.preferredActivities ?? []);
   const [idealFirstDate, setIdealFirstDate] = useState(existing.idealFirstDate ?? '');
-  const [promptQ, setPromptQ] = useState<string>(existing.prompts?.[0]?.question ?? DATE_PROMPTS[0]);
-  const [promptA, setPromptA] = useState(existing.prompts?.[0]?.answer ?? '');
+  const [selectedPrompts, setSelectedPrompts] = useState<Array<{ question: string; answer: string }>>(
+    existing.prompts?.length ? existing.prompts : []
+  );
   const [saving, setSaving] = useState(false);
   const [sliderDragging, setSliderDragging] = useState(false);
 
@@ -124,7 +125,7 @@ export default function DateOnboardingScreen() {
       return;
     }
 
-    const prompts = promptA.trim() ? [{ question: promptQ, answer: promptA.trim() }] : [];
+    const prompts = selectedPrompts.filter((p) => p.answer.trim().length > 0).slice(0, 3);
     setSaving(true);
     try {
       updatePrefs({
@@ -425,19 +426,53 @@ export default function DateOnboardingScreen() {
         </View>
       ) : null}
 
-      {/* 5. Optional Profile Prompts & Activities */}
+      {/* 5. Tap-First Personality Prompts ("A little about my vibe") */}
       {step === 5 ? (
         <View style={styles.section}>
-          <Text style={[typography.hero, { color: theme.text }]}>Personalize your Date vibe</Text>
+          <Text style={[typography.hero, { color: theme.text }]}>A little about my vibe</Text>
           <Text style={[typography.body, { color: theme.textMuted }]}>
-            Completely optional — skip anytime or edit later from Profile.
+            Tap ready-made answers (up to 3) — no typing required. Skip anytime.
           </Text>
+
+          {DATE_PERSONALITY_PROMPTS.map((item) => {
+            const current = selectedPrompts.find((p) => p.question === item.question);
+            return (
+              <Card key={item.question} style={{ gap: spacing.sm }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>
+                  {item.question}
+                </Text>
+                <View style={styles.wrap}>
+                  {item.presets.map((preset) => {
+                    const isSelected = current?.answer === preset;
+                    return (
+                      <Chip
+                        key={preset}
+                        label={preset}
+                        selected={isSelected}
+                        onPress={() => {
+                          setSelectedPrompts((prev) => {
+                            if (isSelected) {
+                              return prev.filter((p) => p.question !== item.question);
+                            }
+                            const without = prev.filter((p) => p.question !== item.question);
+                            if (without.length >= 3) return [...without.slice(1), { question: item.question, answer: preset }];
+                            return [...without, { question: item.question, answer: preset }];
+                          });
+                        }}
+                      />
+                    );
+                  })}
+                </View>
+              </Card>
+            );
+          })}
+
           <Card style={{ gap: spacing.sm }}>
             <Text style={[typography.captionStrong, { color: theme.text }]}>
-              Favorite date activities
+              Favorite date activities (optional)
             </Text>
             <View style={styles.wrap}>
-              {DATE_PLAN_CATEGORIES.slice(0, 9).map((cat) => (
+              {DATE_PLAN_CATEGORIES.slice(0, 8).map((cat) => (
                 <Chip
                   key={cat.slug}
                   label={cat.name}
@@ -450,40 +485,18 @@ export default function DateOnboardingScreen() {
                 />
               ))}
             </View>
-          </Card>
-
-          <Card style={{ gap: spacing.sm }}>
             <Input
-              label="My ideal first date"
-              placeholder="e.g. A cozy cafe corner and an easy evening walk"
+              label="Anything else in your own words? (optional)"
+              placeholder="e.g. Cozy cafe corner & easy walk"
               value={idealFirstDate}
               onChangeText={setIdealFirstDate}
-              multiline
-            />
-            <Text style={[typography.captionStrong, { color: theme.text, marginTop: 4 }]}>
-              Pick a prompt (optional)
-            </Text>
-            <View style={styles.wrap}>
-              {DATE_PROMPTS.slice(0, 4).map((q) => (
-                <Chip
-                  key={q}
-                  label={q}
-                  selected={promptQ === q}
-                  onPress={() => setPromptQ(q)}
-                />
-              ))}
-            </View>
-            <Input
-              placeholder="Write your short answer..."
-              value={promptA}
-              onChangeText={setPromptA}
-              multiline
             />
           </Card>
+
           <NavPair
             onBack={() => setStep(4)}
             onNext={() => setStep(6)}
-            nextLabel={idealFirstDate || promptA ? 'Continue' : 'Skip & Review'}
+            nextLabel={selectedPrompts.length > 0 || idealFirstDate ? 'Continue' : 'Skip & Review'}
           />
         </View>
       ) : null}

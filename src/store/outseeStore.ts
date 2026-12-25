@@ -789,9 +789,21 @@ export const useOutseeStore = create<OutseeStore>((set, get) => ({
       updatedAt: nowIso,
     };
     set((s) => {
+      const planTitle =
+        s.createdPlans.find((p) => p.id === planId)?.title ?? 'a Social plan';
+      const notif: LocalNotification = {
+        id: `notif-req-${req.id}`,
+        title: 'Join request sent',
+        body: `Your request for "${planTitle}" is pending host review.`,
+        planId,
+        type: 'join_request',
+        is_read: false,
+        created_at: nowIso,
+      };
       const next = {
         ...s,
         joinRequests: { ...s.joinRequests, [planId]: req },
+        planNotifications: [notif, ...s.planNotifications].slice(0, 60),
       };
       persist(next);
       return next;

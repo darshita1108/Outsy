@@ -7,10 +7,12 @@ import {
   attractionIncludesGender,
   canAccessDateConversation,
   clampPlanRangeWithinSaved,
+  computeDateChemistry,
   evaluateDateCompatibility,
   isMaterialDatePlanChange,
   makeBlockPairKey,
   matchesDateDiscoverFilters,
+  resolveDateCheckInStatus,
   serializePublicDateProfile,
   validateDateAgeRange,
   DEFAULT_DATE_FILTERS,
@@ -277,4 +279,53 @@ test('SQL migration 0007 enforces RLS, 18+ gate, FOR UPDATE atomic locks, and ze
   assert.match(sql, /confirm_date_atomic/);
   // Verify zero top-level mock seed INSERT statements (statements inside SECURITY DEFINER RPC bodies are indented)
   assert.doesNotMatch(sql, /^INSERT INTO (profiles|plans|date_plans|date_interests|date_messages)\b/im);
+});
+
+test('Chemistry Preview uses real shared data only (zero fake scores) and Check-In resolves safely', () => {
+  const viewer = makeUser({
+    userId: 'u1',
+    interests: ['Cafes', 'Movies'],
+    preferredActivities: ['coffee-date'],
+    prompts: [{ question: 'My perfect Sunday looks like...', answer: 'Cafe hopping' }],
+  });
+  const creator = makeUser({
+    userId: 'u2',
+    interests: ['Movies', 'Photography'],
+    preferredActivities: ['coffee-date'],
+    prompts: [{ question: 'My perfect Sunday looks like...', answer: 'Cafe hopping' }],
+  });
+  const plan = makePlan({ categorySlug: 'coffee-date', categoryName: 'Coffee Date' });
+  const chemistry = computeDateChemistry(viewer, creator, plan);
+  assert.equal(chemistry.length, 3);
+  assert.equal(chemistry.some((l) => l.includes('movies')), true);
+  assert.equal(chemistry.some((l) => l.includes('Cafe hopping')), true);
+  assert.equal(chemistry.some((l) => l.includes('%')), false);
+
+  // Check-In resolution: both 'met' => completed; conflicting => unresolved (never penalizes on 1 report)
+  assert.equal(resolveDateCheckInStatus({ a: 'met', b: 'met' }, ['a', 'b']), 'completed');
+  assert.equal(resolveDateCheckInStatus({ a: 'met' }, ['a', 'b']), 'pending');
+  assert.equal(resolveDateCheckInStatus({ a: 'met', b: 'no_show' }, ['a', 'b']), 'unresolved');
+  assert.equal(resolveDateCheckInStatus({ a: 'rescheduled', b: 'rescheduled' }, ['a', 'b']), 'rescheduled');
+});
+
+test('SQL migration 0008 adds vibe, icebreakers, voice columns, and RLS-locked date_checkins', () => {
+  const sql = fs.readFileSync(
+    path.resolve(process.cwd(), 'supabase/migrations/0008_v6_date_vibe_checkin_social_requests.sql'),
+    'utf8'
+  );
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS vibe/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS icebreaker/);
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS voice_uri/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS date_checkins/);
+  assert.match(sql, /ALTER TABLE date_checkins ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /date_checkins_owner_only/);
+  assert.doesNotMatch(sql, /^INSERT INTO/im);
+});
+
+test('Social Inbox includes Requests tab with VoicePlayer playback', () => {
+  const inboxSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/(tabs)/inbox.tsx'), 'utf8');
+  assert.match(inboxSrc, /key: 'requests'/);
+  assert.match(inboxSrc, /RECEIVED REQUESTS/);
+  assert.match(inboxSrc, /SENT REQUESTS/);
+  assert.match(inboxSrc, /VoicePlayer/);
 });

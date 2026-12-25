@@ -14,7 +14,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
-import { EmptyState } from '../../../src/components/ui';
+import { Chip, EmptyState } from '../../../src/components/ui';
+import {
+  VoicePlayer,
+  VoiceRecorder,
+  type VoiceRecordResult,
+  type VoiceRecorderHandle,
+} from '../../../src/components/VoiceComponents';
 import { canAccessDateConversation, makeBlockPairKey } from '../../../src/lib/dateCompatibility';
 import { resolveImageSource } from '../../../src/lib/imageSource';
 import { Alert } from '../../../src/lib/alert';
@@ -32,6 +38,8 @@ export default function DatePlanChatScreen() {
   const dateStore = useDateStore();
   const outsee = useOutseeStore();
   const [draft, setDraft] = useState('');
+  const [voiceNote, setVoiceNote] = useState<VoiceRecordResult | null>(null);
+  const recorderRef = useRef<VoiceRecorderHandle>(null);
   const listRef = useRef<FlatList>(null);
 
   const conv = matchId ? dateStore.conversations[matchId] ?? null : null;
@@ -74,13 +82,19 @@ export default function DatePlanChatScreen() {
   const otherId = conv.participantA === userId ? conv.participantB : conv.participantA;
   const isMuted = conv.mutedBy.includes(userId);
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    let finalVoice = voiceNote;
+    if (recorderRef.current?.isRecording()) {
+      finalVoice = await recorderRef.current.stopAndCapture();
+    }
     const clean = draft.trim();
-    if (!clean) return;
+    if (!clean && !finalVoice) return;
     const res = dateStore.sendDateMessage({
       conversationId: conv.id,
       senderId: userId,
       text: clean,
+      voiceUri: finalVoice?.uri ?? null,
+      voiceDurationMs: finalVoice?.durationMs ?? null,
       blockedIds: outsee.blockedHostIds,
     });
     if (!res.ok) {
@@ -88,6 +102,7 @@ export default function DatePlanChatScreen() {
       return;
     }
     setDraft('');
+    setVoiceNote(null);
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
   };
 
@@ -168,18 +183,22 @@ export default function DatePlanChatScreen() {
             const mine = item.senderId === userId;
             return (
               <View style={{ alignItems: mine ? 'flex-end' : 'flex-start', gap: 2 }}>
-                <View
-                  style={[
-                    styles.bubble,
-                    {
-                      backgroundColor: mine ? theme.primary : theme.surfaceMuted,
-                    },
-                  ]}
-                >
-                  <Text style={[typography.body, { color: mine ? theme.primaryText : theme.text }]}>
-                    {item.text}
-                  </Text>
-                </View>
+                {item.voiceUri ? (
+                  <VoicePlayer localUri={item.voiceUri} durationMs={item.voiceDurationMs ?? 0} label="Voice note" />
+                ) : (
+                  <View
+                    style={[
+                      styles.bubble,
+                      {
+                        backgroundColor: mine ? theme.primary : theme.surfaceMuted,
+                      },
+                    ]}
+                  >
+                    <Text style={[typography.body, { color: mine ? theme.primaryText : theme.text }]}>
+                      {item.text}
+                    </Text>
+                  </View>
+                )}
                 <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
                   <Text style={[typography.micro, { color: theme.textMuted }]}>
                     {format(new Date(item.createdAt), 'h:mm a')}
@@ -196,38 +215,61 @@ export default function DatePlanChatScreen() {
         />
 
         {conv.status === 'active' ? (
-          <View style={[styles.composer, { borderTopColor: theme.border, backgroundColor: theme.surface }]}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Coordinate your date..."
-              placeholderTextColor={theme.textMuted}
-              multiline
-              style={[
-                styles.input,
-                {
-                  color: theme.text,
-                  backgroundColor: theme.surfaceMuted,
-                  borderColor: theme.border,
-                },
-              ]}
-            />
-            <Pressable
-              onPress={handleSend}
-              disabled={!draft.trim()}
-              style={[
-                styles.sendBtn,
-                {
-                  backgroundColor: draft.trim() ? theme.primary : theme.surfaceMuted,
-                },
-              ]}
-            >
-              <Ionicons
-                name="send"
-                size={18}
-                color={draft.trim() ? theme.primaryText : theme.textMuted}
+          <View style={{ backgroundColor: theme.surface, borderTopWidth: 1, borderTopColor: theme.border }}>
+            {/* Quick-action coordination starters (never auto-sends!) */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: spacing.md, paddingTop: 8 }}>
+              {['Pick a venue?', 'Confirm the time?', 'Suggest another spot'].map((q) => (
+                <Chip key={q} label={q} onPress={() => setDraft(q)} />
+              ))}
+            </View>
+            {voiceNote ? (
+              <View style={{ paddingHorizontal: spacing.md, paddingTop: 8 }}>
+                <VoicePlayer
+                  localUri={voiceNote.uri}
+                  durationMs={voiceNote.durationMs}
+                  waveform={voiceNote.waveform}
+                  label="Voice note"
+                  onDelete={() => setVoiceNote(null)}
+                />
+              </View>
+            ) : (
+              <View style={{ paddingHorizontal: spacing.md, paddingTop: 8 }}>
+                <VoiceRecorder ref={recorderRef} label="Record voice note" onRecorded={setVoiceNote} />
+              </View>
+            )}
+            <View style={styles.composer}>
+              <TextInput
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="Coordinate your date..."
+                placeholderTextColor={theme.textMuted}
+                multiline
+                style={[
+                  styles.input,
+                  {
+                    color: theme.text,
+                    backgroundColor: theme.surfaceMuted,
+                    borderColor: theme.border,
+                  },
+                ]}
               />
-            </Pressable>
+              <Pressable
+                onPress={handleSend}
+                disabled={!draft.trim() && !voiceNote}
+                style={[
+                  styles.sendBtn,
+                  {
+                    backgroundColor: draft.trim() || voiceNote ? theme.primary : theme.surfaceMuted,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="send"
+                  size={18}
+                  color={draft.trim() || voiceNote ? theme.primaryText : theme.textMuted}
+                />
+              </Pressable>
+            </View>
           </View>
         ) : (
           <View style={[styles.closedBar, { backgroundColor: theme.surfaceMuted }]}>

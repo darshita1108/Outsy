@@ -31,6 +31,97 @@ export type DateConfirmationStatus =
 
 export type DatePlanStatus = 'active' | 'filled' | 'cancelled' | 'completed' | 'expired';
 
+export type DateVibe =
+  | 'chill'
+  | 'fun'
+  | 'romantic'
+  | 'adventure'
+  | 'deep'
+  | 'casual';
+
+export const DATE_VIBE_OPTIONS: Array<{ key: DateVibe; label: string; emoji: string }> = [
+  { key: 'chill', label: 'Chill & Cozy', emoji: '☁️' },
+  { key: 'fun', label: 'Fun & Playful', emoji: '🎉' },
+  { key: 'romantic', label: 'Romantic', emoji: '🌹' },
+  { key: 'adventure', label: 'Adventure & Explore', emoji: '🏕️' },
+  { key: 'deep', label: 'Deep Conversations', emoji: '💬' },
+  { key: 'casual', label: 'Casual & Easygoing', emoji: '✨' },
+];
+
+export const DATE_PERSONALITY_PROMPTS: Array<{
+  question: string;
+  presets: string[];
+}> = [
+  {
+    question: 'My perfect Sunday looks like...',
+    presets: ['Cafe hopping', 'Sleeping in', 'Exploring new places', 'Movie marathon', 'Trying new food'],
+  },
+  {
+    question: 'The way to impress me is...',
+    presets: ['Good humour', 'Thoughtful gestures', 'Great conversations', 'Good food', 'Spontaneous plans'],
+  },
+  {
+    question: 'My ideal first date is...',
+    presets: ['Coffee and conversations', 'Dinner at a nice place', 'A fun activity', 'Exploring a new place', 'A sunset walk'],
+  },
+  {
+    question: 'My conversation style is...',
+    presets: ['Deep conversations', 'Silly and funny', 'A little bit of everything', 'Quiet initially, comfortable later'],
+  },
+  {
+    question: 'A green flag I appreciate...',
+    presets: ['Consistency', 'Kindness', 'Good communication', 'Sense of humour', 'Emotional maturity'],
+  },
+];
+
+export const DATE_PRESET_INTROS: string[] = [
+  'Coffee, good conversations and no awkward silences',
+  "Let's try somewhere new together",
+  'Good food and better conversations',
+  'Looking for someone to explore the city with',
+  'A little adventure sounds nice',
+  "Let's keep it simple and spontaneous",
+];
+
+export const DATE_ICEBREAKERS: string[] = [
+  'Coffee or dessert first?',
+  'What movie would you pick?',
+  'Sunset or dinner?',
+  "What's your go-to comfort food?",
+  "Let's pick a place together",
+  'Your ideal weekend plan?',
+  'This plan sounds fun!',
+];
+
+export type DateCheckInOutcome =
+  | 'met'
+  | 'rescheduled'
+  | 'could_not_make_it'
+  | 'no_show'
+  | 'prefer_not_to_say';
+
+export const DATE_CHECKIN_OPTIONS: Array<{ key: DateCheckInOutcome; label: string }> = [
+  { key: 'met', label: 'We met!' },
+  { key: 'rescheduled', label: 'We rescheduled' },
+  { key: 'could_not_make_it', label: "We couldn't make it" },
+  { key: 'no_show', label: "The other person didn't show" },
+  { key: 'prefer_not_to_say', label: 'I prefer not to say' },
+];
+
+export interface DatePrivateFeedback {
+  wouldMeetAgain?: 'yes' | 'maybe' | 'no';
+  experience?: 'great' | 'good' | 'okay';
+  showedUp?: 'yes' | 'no';
+}
+
+export interface DateCheckInRecord {
+  planId: string;
+  responses: Record<string, DateCheckInOutcome>; // keyed by userId (private!)
+  feedback: Record<string, DatePrivateFeedback>; // keyed by userId (never public!)
+  resolvedStatus: 'pending' | 'completed' | 'rescheduled' | 'not_met' | 'unresolved';
+  updatedAt: string;
+}
+
 export interface DatePlanCategoryDef {
   slug: string;
   name: string;
@@ -168,6 +259,7 @@ export interface DatePlanRecord {
   intentionOverride: DatingIntention | null;
   discloseIntention: boolean;
   verifiedOnly: boolean;
+  vibe?: DateVibe | null;
   status: DatePlanStatus;
   createdAt: string;
   updatedAt: string;
@@ -185,7 +277,10 @@ export interface DateInterestRecord {
   senderVerified: boolean;
   senderInterests: string[];
   senderBio?: string;
+  icebreaker?: string | null;
   introductionMessage: string;
+  voiceUri?: string | null;
+  voiceDurationMs?: number | null;
   status: DateInterestStatus;
   createdAt: string;
   updatedAt: string;
@@ -231,6 +326,8 @@ export interface DateMessageRecord {
   conversationId: string;
   senderId: string;
   text: string;
+  voiceUri?: string | null;
+  voiceDurationMs?: number | null;
   createdAt: string;
   status: 'sent' | 'pending' | 'failed';
   isSystem?: boolean;
@@ -660,4 +757,59 @@ export function makeDateNotifyDedupeKey(
   recipientId: string
 ): string {
   return `${type}::${entityId}::${recipientId}`;
+}
+
+// ── Real Data-Backed Chemistry Preview (ZERO fake AI scores!) ───────────────
+
+export function computeDateChemistry(
+  viewer: Pick<DateUserProfile, 'interests' | 'preferredActivities' | 'prompts' | 'idealFirstDate'>,
+  creator: Pick<DateUserProfile, 'interests' | 'preferredActivities' | 'prompts' | 'idealFirstDate'>,
+  plan?: Pick<DatePlanRecord, 'categorySlug' | 'categoryName'>
+): string[] {
+  const highlights: string[] = [];
+
+  // Shared interests (case-insensitive)
+  const viewerInts = new Set(viewer.interests.map((i) => i.toLowerCase()));
+  for (const ci of creator.interests) {
+    if (viewerInts.has(ci.toLowerCase()) && highlights.length < 3) {
+      highlights.push(`You both enjoy ${ci.toLowerCase()}`);
+    }
+  }
+
+  // Matching prompt answers (exact preset overlap)
+  if (highlights.length < 3 && viewer.prompts?.length && creator.prompts?.length) {
+    for (const vp of viewer.prompts) {
+      const match = creator.prompts.find(
+        (cp) =>
+          cp.question === vp.question &&
+          cp.answer.trim().toLowerCase() === vp.answer.trim().toLowerCase()
+      );
+      if (match && highlights.length < 3) {
+        highlights.push(`You both picked "${match.answer}"`);
+      }
+    }
+  }
+
+  // Shared activity preference
+  if (highlights.length < 3 && plan && viewer.preferredActivities.includes(plan.categorySlug)) {
+    highlights.push(`Matches your favorite ${plan.categoryName.toLowerCase()} vibe`);
+  }
+
+  return highlights.slice(0, 3);
+}
+
+// ── Post-Date Check-In Resolution (never penalizes on a single report!) ────
+
+export function resolveDateCheckInStatus(
+  responses: Record<string, DateCheckInOutcome>,
+  participantIds: [string, string]
+): DateCheckInRecord['resolvedStatus'] {
+  const rA = responses[participantIds[0]];
+  const rB = responses[participantIds[1]];
+  if (!rA || !rB) return 'pending';
+  if (rA === 'met' && rB === 'met') return 'completed';
+  if (rA === 'rescheduled' && rB === 'rescheduled') return 'rescheduled';
+  if (rA === 'could_not_make_it' && rB === 'could_not_make_it') return 'not_met';
+  if (rA === 'prefer_not_to_say' || rB === 'prefer_not_to_say') return 'unresolved';
+  return rA === rB ? 'unresolved' : 'unresolved';
 }

@@ -10,6 +10,7 @@ import {
   computeDateChemistry,
   evaluateDateCompatibility,
   isMaterialDatePlanChange,
+  KIND_CLOSURE_MESSAGES,
   makeBlockPairKey,
   matchesDateDiscoverFilters,
   resolveDateCheckInStatus,
@@ -21,6 +22,7 @@ import {
   type DatePlanRecord,
   type DateUserProfile,
 } from '../../src/lib/dateCompatibility.ts';
+import { validateProfilePhotoQuality } from '../../src/lib/photoCheck.ts';
 
 const futureIso = () => new Date(Date.now() + 48 * 3600 * 1000).toISOString();
 const pastIso = () => new Date(Date.now() - 2 * 3600 * 1000).toISOString();
@@ -328,4 +330,23 @@ test('Social Inbox includes Requests tab with VoicePlayer playback', () => {
   assert.match(inboxSrc, /RECEIVED REQUESTS/);
   assert.match(inboxSrc, /SENT REQUESTS/);
   assert.match(inboxSrc, /VoicePlayer/);
+});
+
+test('Front-face photo quality checker and Kind Closure presets validate cleanly', () => {
+  const lowRes = validateProfilePhotoQuality({ uri: 'file:///a.jpg', width: 200, height: 200, mimeType: 'image/jpeg' });
+  assert.equal(lowRes.ok, false);
+  assert.equal(lowRes.status, 'needs_retake');
+
+  const wide = validateProfilePhotoQuality({ uri: 'file:///b.jpg', width: 1600, height: 600, mimeType: 'image/jpeg' });
+  assert.equal(wide.ok, true);
+  assert.equal(wide.warnings.length > 0, true);
+
+  const good = validateProfilePhotoQuality({ uri: 'file:///c.jpg', width: 1080, height: 1350, mimeType: 'image/jpeg', fileSize: 500_000 });
+  assert.equal(good.ok, true);
+  assert.equal(good.errors.length, 0);
+
+  const badFmt = validateProfilePhotoQuality({ uri: 'file:///d.pdf', mimeType: 'application/pdf' });
+  assert.equal(badFmt.ok, false);
+
+  assert.equal(KIND_CLOSURE_MESSAGES.length >= 4, true);
 });

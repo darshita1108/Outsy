@@ -29,6 +29,7 @@ export function useSwitchMode() {
   const closeSheet = useModeStore((s) => s.closeSheet);
   const outseeDateDone = useOutseeStore((s) => s.dateOnboardingCompleted);
   const dateStoreDone = useDateStore((s) => s.prefs.onboardingCompleted);
+  const setWelcomeOverlayVisible = useDateStore((s) => s.setWelcomeOverlayVisible);
 
   return (next: AppMode) => {
     closeSheet();
@@ -38,6 +39,7 @@ export function useSwitchMode() {
     }
     setActiveModeLocal(next);
     if (next === 'date') {
+      setWelcomeOverlayVisible(true);
       router.replace('/(date)/discover');
     } else {
       router.replace('/(tabs)/explore');

@@ -93,6 +93,29 @@ export const DATE_ICEBREAKERS: string[] = [
   'This plan sounds fun!',
 ];
 
+export const KIND_CLOSURE_MESSAGES: Array<{ key: string; label: string; text: string }> = [
+  {
+    key: 'no_spark',
+    label: 'Kind & honest',
+    text: "I had a really nice time with you, though I don't feel a romantic spark. Wishing you the very best!",
+  },
+  {
+    key: 'friends',
+    label: 'Better as friends',
+    text: "Thank you for meeting up! I think we'd be better as friends — hope you have a great week ahead.",
+  },
+  {
+    key: 'different_pace',
+    label: 'Different timing',
+    text: "Loved getting to know you, just looking for something a little different right now. Take care!",
+  },
+  {
+    key: 'pause',
+    label: 'Gentle pause',
+    text: "Thanks for the lovely plan — I'm going to pause things on my end. Wishing you well!",
+  },
+];
+
 export type DateCheckInOutcome =
   | 'met'
   | 'rescheduled'

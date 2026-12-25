@@ -15,11 +15,12 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Chip, EmptyState, Screen } from '../../src/components/ui';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
-import { PlanSwipeDeck } from '../../src/components/PlanSwipeDeck';
+import { DatePlanDeck } from '../../src/components/DatePlanDeck';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
 import { DatePicker } from '../../src/components/DateTimeField';
 import { DEMO_DATE_PLANS, DEMO_DATE_USERS } from '../../src/data/dateDemoData';
 import {
+  computeDateChemistry,
   DATE_DISTANCE_OPTIONS,
   DATE_PLAN_CATEGORIES,
   DATING_INTENTION_LABELS,
@@ -30,7 +31,7 @@ import {
   type DateDiscoverFilters,
   type DatingIntention,
 } from '../../src/lib/dateCompatibility';
-import { getActiveDateUserProfile, toDateSwipeDeckItem } from '../../src/lib/dateUserHelper';
+import { getActiveDateUserProfile } from '../../src/lib/dateUserHelper';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDateStore } from '../../src/store/dateStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
@@ -108,6 +109,7 @@ export default function DateDiscoverScreen() {
     const scored: Array<{
       plan: typeof allDatePlans[number];
       distanceKm: number | null;
+      chemistry: string[];
       score: number;
     }> = [];
 
@@ -149,9 +151,11 @@ export default function DateDiscoverScreen() {
         viewer.interests.some((vi) => vi.toLowerCase() === i.toLowerCase())
       ).length;
       const activityMatch = viewer.preferredActivities.includes(plan.categorySlug) ? 3 : 0;
+      const chemistry = computeDateChemistry(viewer, creator, plan);
       scored.push({
         plan,
         distanceKm: compat.distanceKm,
+        chemistry,
         score: sharedCount * 2 + activityMatch + (plan.creatorVerified ? 1 : 0),
       });
     }
@@ -179,8 +183,12 @@ export default function DateDiscoverScreen() {
     const skippedSet = new Set(dateStore.skippedPlanIds);
     return eligiblePlans
       .filter((e) => !skippedSet.has(e.plan.id))
-      .map((e) => toDateSwipeDeckItem(e.plan, e.distanceKm, viewer.userId));
-  }, [eligiblePlans, dateStore.skippedPlanIds, viewer.userId]);
+      .map((e) => ({
+        plan: e.plan,
+        distanceKm: e.distanceKm,
+        chemistry: e.chemistry,
+      }));
+  }, [eligiblePlans, dateStore.skippedPlanIds]);
 
   const savedSet = useMemo(() => new Set(dateStore.savedPlanIds), [dateStore.savedPlanIds]);
 
@@ -322,7 +330,7 @@ export default function DateDiscoverScreen() {
         </View>
       ) : null}
 
-      {/* Activity-First Date Plan Swipe Deck (Swipe Right = SAVE only!) */}
+      {/* Dedicated Romantic Editorial Date Plan Deck (Save ≠ Send Interest!) */}
       {deckItems.length === 0 ? (
         <EmptyState
           icon="heart-outline"
@@ -332,40 +340,42 @@ export default function DateDiscoverScreen() {
               ? 'You’ve explored all compatible Date plans for now. Bring back skipped plans or create your own Date plan.'
               : 'Create a 1-to-1 Date plan or widen your filters to discover more experiences.'
           }
-          actionLabel="Create a Date Plan"
-          onAction={() => router.push('/date/create' as never)}
+          actionLabel={
+            dateStore.skippedPlanIds.length > 0 ? 'Show skipped plans' : 'Create a Date Plan'
+          }
+          onAction={() => {
+            if (dateStore.skippedPlanIds.length > 0) {
+              dateStore.resetSkippedPlans();
+              flash('Skipped Date plans restored!');
+            } else {
+              router.push('/date/create' as never);
+            }
+          }}
         />
       ) : (
-        <PlanSwipeDeck
-          plans={deckItems}
-          interestedIds={savedSet}
+        <DatePlanDeck
+          items={deckItems}
+          savedIds={savedSet}
           canUndo={dateStore.skippedPlanIds.length > 0}
-          hasSkipped={dateStore.skippedPlanIds.length > 0}
           onDragStateChange={setIsDragging}
-          onSwipeRight={(plan) => {
-            // CRITICAL RULE: Swipe right ONLY saves to Date Interested — NEVER sends interest or notifies host!
+          onSave={(plan) => {
             if (!savedSet.has(plan.id)) {
               dateStore.toggleSavePlan(plan.id);
             }
             dateStore.skipPlan(plan.id);
-            flash('Saved to Interested · Tap plan to send interest');
+            flash('Saved · No interest sent yet');
           }}
-          onSwipeLeft={(plan) => {
+          onPass={(plan) => {
             dateStore.skipPlan(plan.id);
-            flash('Skipped plan');
+            flash('Passed');
           }}
           onUndo={() => {
             const restored = dateStore.undoLastSkip();
             if (restored) flash('Restored last Date plan');
           }}
-          onResetSkipped={() => dateStore.resetSkippedPlans()}
-          onResetFilters={() => {
-            dateStore.resetFiltersToPrefs();
-            flash('Filters reset');
-          }}
-          onSwitchUpcoming={() => setActiveTab('upcoming')}
           onCreatePlan={() => router.push('/date/create' as never)}
           onOpenPlan={(plan) => router.push(`/date/plans/${plan.id}` as never)}
+          onSendInterest={(plan) => router.push(`/date/plans/${plan.id}` as never)}
         />
       )}
 

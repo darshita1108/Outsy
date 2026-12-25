@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Badge, Button, Card, Screen } from '../../src/components/ui';
@@ -78,18 +78,22 @@ export default function DateProfileScreen() {
         <PrefRow
           label="Looking for"
           value={prefs.datingIntentions.map((k) => DATING_INTENTION_LABELS[k]).join(', ')}
+          onEdit={() => router.push('/date-onboarding?step=1' as never)}
         />
         <PrefRow
           label="Gender identity"
           value={GENDER_IDENTITY_LABELS[prefs.genderIdentity]}
+          onEdit={() => router.push('/date-onboarding?step=2' as never)}
         />
         <PrefRow
           label="Open to meeting (Private)"
           value={prefs.interestedIn.map((k) => ATTRACTION_LABELS[k]).join(', ')}
+          onEdit={() => router.push('/date-onboarding?step=2' as never)}
         />
         <PrefRow
           label="Age range"
           value={`${prefs.preferredMinAge}–${prefs.preferredMaxAge} yrs`}
+          onEdit={() => router.push('/date-onboarding?step=3' as never)}
         />
         <PrefRow
           label="Distance"
@@ -98,12 +102,22 @@ export default function DateProfileScreen() {
               ? 'Anywhere in my city'
               : `Within ${prefs.preferredDistanceKm} km`
           }
+          onEdit={() => router.push('/date-onboarding?step=4' as never)}
+        />
+        <PrefRow
+          label="Vibe & prompts"
+          value={
+            prefs.prompts?.length
+              ? `${prefs.prompts.length} prompt${prefs.prompts.length === 1 ? '' : 's'} selected`
+              : 'Add ready-made prompts (optional)'
+          }
+          onEdit={() => router.push('/date-onboarding?step=5' as never)}
         />
         <Button
-          title="Edit Date preferences"
+          title="Edit all Date preferences"
           variant="secondary"
           icon="create-outline"
-          onPress={() => router.push('/date-onboarding')}
+          onPress={() => router.push('/date-onboarding?step=6' as never)}
         />
       </Card>
 
@@ -159,13 +173,29 @@ export default function DateProfileScreen() {
   );
 }
 
-function PrefRow({ label, value }: { label: string; value: string }) {
+function PrefRow({
+  label,
+  value,
+  onEdit,
+}: {
+  label: string;
+  value: string;
+  onEdit: () => void;
+}) {
   const theme = useTheme();
   return (
-    <View style={[styles.prefRow, { borderBottomColor: theme.border }]}>
-      <Text style={[typography.micro, { color: theme.textMuted }]}>{label.toUpperCase()}</Text>
-      <Text style={[typography.bodyMedium, { color: theme.text }]}>{value}</Text>
-    </View>
+    <Pressable
+      onPress={onEdit}
+      accessibilityRole="button"
+      accessibilityLabel={`Edit ${label}`}
+      style={[styles.prefRow, { borderBottomColor: theme.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }]}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[typography.micro, { color: theme.textMuted }]}>{label.toUpperCase()}</Text>
+        <Text style={[typography.bodyMedium, { color: theme.text }]}>{value}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+    </Pressable>
   );
 }
 

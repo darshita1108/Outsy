@@ -24,6 +24,7 @@ import {
   EmptyState,
   Screen,
 } from '../../src/components/ui';
+import { PlanExperienceCard } from '../../src/components/PlanExperienceCard';
 import { VoicePlayer, VoiceRecorder, type VoiceRecorderHandle } from '../../src/components/VoiceComponents';
 import {
   fetchPlanDetail,
@@ -620,6 +621,11 @@ export default function PlanDetailScreen() {
                 No worries — plenty of other great plans are happening around {model.city}.
               </Text>
             </Card>
+          ) : null}
+
+          {/* Post-Plan Experience & Rating (for joined participants or host) */}
+          {(model.isJoined || model.isHost) ? (
+            <PlanExperienceCard planId={model.id} planTitle={model.title} />
           ) : null}
 
           {/* About This Plan */}

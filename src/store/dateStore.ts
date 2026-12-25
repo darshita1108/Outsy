@@ -85,6 +85,7 @@ export interface DateReportRecord {
 
 interface PersistedDateState {
   hydrated: boolean;
+  welcomeOverlayVisible: boolean; // transient UI flag shown briefly on Social -> Date switch
   prefs: DateSetupState;
   filters: DateDiscoverFilters;
   draft: DatePlanDraft | null;
@@ -121,6 +122,7 @@ export const DEFAULT_DATE_PREFS: DateSetupState = {
 
 const EMPTY_STATE: PersistedDateState = {
   hydrated: false,
+  welcomeOverlayVisible: false,
   prefs: DEFAULT_DATE_PREFS,
   filters: DEFAULT_DATE_FILTERS,
   draft: null,
@@ -137,7 +139,7 @@ const EMPTY_STATE: PersistedDateState = {
 };
 
 function persist(state: PersistedDateState) {
-  const { hydrated: _h, ...serializable } = state;
+  const { hydrated: _h, welcomeOverlayVisible: _w, ...serializable } = state;
   AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(serializable)).catch(() => {});
 }
 
@@ -163,6 +165,7 @@ function pushNotification(
 
 interface DateStoreActions {
   hydrate: () => Promise<void>;
+  setWelcomeOverlayVisible: (visible: boolean) => void;
   updatePrefs: (patch: Partial<DateSetupState>) => void;
   setDateModeStatus: (status: DateModeStatus) => void;
   setFilters: (filters: DateDiscoverFilters) => void;
@@ -206,6 +209,12 @@ interface DateStoreActions {
     actorId: string;
   }) => { ok: true; status: 'pending' | 'confirmed'; conversationId?: string } | { ok: false; error: string };
   cancelDateConnection: (planId: string, actorId: string) => void;
+  closeDateWithKindNote: (params: {
+    conversationId: string;
+    senderId: string;
+    noteText: string;
+  }) => void;
+  deleteDateConversation: (conversationId: string) => void;
 
   // Private 1-to-1 Date Conversations
   sendDateMessage: (params: {
@@ -255,6 +264,8 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
     }
     set({ hydrated: true });
   },
+
+  setWelcomeOverlayVisible: (welcomeOverlayVisible) => set({ welcomeOverlayVisible }),
 
   updatePrefs: (patch) => {
     set((s) => {
@@ -841,6 +852,63 @@ export const useDateStore = create<PersistedDateState & DateStoreActions>((set, 
         },
         notifications,
       };
+      persist(next);
+      return next;
+    });
+  },
+
+  closeDateWithKindNote: ({ conversationId, senderId, noteText }) => {
+    const conv = get().conversations[conversationId];
+    if (!conv) return;
+    const nowIso = new Date().toISOString();
+    const kindMsg: DateMessageRecord = {
+      id: uid('kind'),
+      conversationId,
+      senderId,
+      text: noteText.trim(),
+      createdAt: nowIso,
+      status: 'sent',
+    };
+    const sysMsg: DateMessageRecord = {
+      id: uid('sys-closed'),
+      conversationId,
+      senderId: 'system',
+      text: 'This connection was closed gently. Wishing you both the best.',
+      createdAt: nowIso,
+      status: 'sent',
+      isSystem: true,
+    };
+    set((s) => {
+      const existing = s.messagesByConv[conversationId] ?? [];
+      const next = {
+        ...s,
+        messagesByConv: {
+          ...s.messagesByConv,
+          [conversationId]: [...existing, kindMsg, sysMsg],
+        },
+        conversations: {
+          ...s.conversations,
+          [conversationId]: {
+            ...conv,
+            status: 'read_only' as const,
+            lastMessagePreview: 'Connection closed gently',
+            lastMessageAt: nowIso,
+            updatedAt: nowIso,
+          },
+        },
+      };
+      persist(next);
+      return next;
+    });
+  },
+
+  deleteDateConversation: (conversationId) => {
+    set((s) => {
+      const conversations = { ...s.conversations };
+      const messagesByConv = { ...s.messagesByConv };
+      delete conversations[conversationId];
+      delete messagesByConv[conversationId];
+      const next = { ...s, conversations, messagesByConv };
       persist(next);
       return next;
     });

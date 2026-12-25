@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/store/themeStore';
 import { useShowDesktopSidebar } from '../../src/components/AppShell';
+import { DateModeWelcomeOverlay } from '../../src/components/DateModeWelcomeOverlay';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDateStore } from '../../src/store/dateStore';
 import { MODE_ACCENTS } from '../../src/store/modeStore';
@@ -24,6 +25,8 @@ export default function DateTabsLayout() {
   const unreadChatCount = useDateStore((s) =>
     Object.values(s.conversations).reduce((acc, c) => acc + (c.unreadBy[userId] ?? 0), 0)
   );
+  const welcomeVisible = useDateStore((s) => s.welcomeOverlayVisible);
+  const setWelcomeVisible = useDateStore((s) => s.setWelcomeOverlayVisible);
 
   const pill = (
     focused: boolean,
@@ -50,6 +53,7 @@ export default function DateTabsLayout() {
   );
 
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -134,5 +138,10 @@ export default function DateTabsLayout() {
         }}
       />
     </Tabs>
+    <DateModeWelcomeOverlay
+      visible={welcomeVisible}
+      onDone={() => setWelcomeVisible(false)}
+    />
+    </>
   );
 }

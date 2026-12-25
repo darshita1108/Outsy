@@ -25,6 +25,7 @@ import {
   PROFILE_PROMPTS,
 } from '../../src/data/profileCatalog';
 import { calculateAgeFromDob, type ProfileSectionKey } from '../../src/lib/profileCompletion';
+import { FRONT_FACE_CHECKLIST, validateProfilePhotoQuality } from '../../src/lib/photoCheck';
 import { resolveImageSource } from '../../src/lib/imageSource';
 import { updateProfileDetails } from '../../src/services/profileService';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
@@ -102,11 +103,27 @@ export default function EditProfileScreen() {
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [4, 5],
-        quality: 0.82,
+        quality: 0.85,
       });
       if (!res.canceled && res.assets[0]?.uri) {
-        outsee.addProfilePhoto(res.assets[0].uri);
-        flashSaved('Photo added');
+        const asset = res.assets[0];
+        const check = validateProfilePhotoQuality({
+          uri: asset.uri,
+          width: asset.width,
+          height: asset.height,
+          fileSize: asset.fileSize,
+          mimeType: asset.mimeType,
+        });
+        if (!check.ok) {
+          Alert.alert('Choose a clearer photo', check.errors.join('\n'));
+          return;
+        }
+        outsee.addProfilePhoto(asset.uri);
+        flashSaved(
+          check.warnings.length > 0
+            ? 'Photo added · Tip: keep your face centered'
+            : 'Photo added · Framing checked'
+        );
       }
     } catch {
       Alert.alert('Photo picker', 'Could not open your photo library.');
@@ -270,7 +287,7 @@ export default function EditProfileScreen() {
       icon: 'heart-outline',
       title: 'Date Profile',
       subtitle: outsee.dateOnboardingCompleted ? 'Edit Date mode preferences' : 'Set up Date mode',
-      action: () => router.push('/date-onboarding'),
+      action: () => router.push('/date-onboarding?step=6' as never),
     },
     {
       key: 'privacy',
@@ -349,6 +366,22 @@ export default function EditProfileScreen() {
       {/* ── PHOTOS & MEDIA EDITOR ────────────────────────────────────────────── */}
       {view === 'photos' ? (
         <View style={{ gap: spacing.md }}>
+          <Card style={{ gap: 6, backgroundColor: theme.sage }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Ionicons name="scan-outline" size={16} color={theme.success} />
+              <Text style={[typography.captionStrong, { color: theme.text }]}>
+                Front-face photo guidelines
+              </Text>
+            </View>
+            {FRONT_FACE_CHECKLIST.map((tip) => (
+              <Text key={tip} style={[typography.micro, { color: theme.textSecondary }]}>
+                {`• ${tip}`}
+              </Text>
+            ))}
+            <Text style={[typography.micro, { color: theme.textMuted }]}>
+              Automated biometric face verification connects once backend verification is enabled.
+            </Text>
+          </Card>
           <Button
             title="Add photo from gallery"
             icon="add-circle-outline"

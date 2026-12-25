@@ -323,11 +323,29 @@ export default function DatePlanDetailScreen() {
               : 'Both people must confirm before the private Date chat opens.'}
           </Text>
           {confirmation.confirmationStatus === 'confirmed' && linkedConv ? (
-            <Button
-              title="Open private Date chat"
-              icon="chatbubble-outline"
-              onPress={() => router.push(`/date/chat/${linkedConv.id}` as never)}
-            />
+            <View style={{ gap: 8 }}>
+              <Button
+                title="Open private Date chat"
+                icon="chatbubble-outline"
+                onPress={() => router.push(`/date/chat/${linkedConv.id}` as never)}
+              />
+              <Button
+                title="Share date details with a friend"
+                variant="outline"
+                size="sm"
+                icon="shield-checkmark-outline"
+                onPress={async () => {
+                  const res = await sharePlan({
+                    id: plan.id,
+                    title: `[Date Safety] ${plan.title} with ${plan.creatorName}`,
+                    city: plan.city,
+                    venue_name: plan.area,
+                    starts_at: plan.startsAt,
+                  });
+                  if (res === 'copied') flash('Safety details copied to share!');
+                }}
+              />
+            </View>
           ) : (
             <Button title="Confirm Date" onPress={handleConfirm} />
           )}

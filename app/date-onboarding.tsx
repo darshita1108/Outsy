@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Chip, EmptyState, Input, Screen } from '../src/components/ui';
 import { AgeRangeSlider } from '../src/components/AgeRangeSlider';
@@ -43,6 +43,7 @@ const ATTRACTION_KEYS: AttractionOption[] = ['woman', 'man', 'non_binary', 'ever
 
 export default function DateOnboardingScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ step?: string; edit?: string }>();
   const theme = useTheme();
   const { user, profile, setProfile } = useAuthStore();
   const outsee = useOutseeStore();
@@ -54,10 +55,11 @@ export default function DateOnboardingScreen() {
   const age =
     dobAge ?? (profile?.birth_year ? new Date().getFullYear() - profile.birth_year : null);
 
-  // 6-step progressive setup matching spec:
-  // 0: Intro | 1: Looking for | 2: Identity & Attraction | 3: Age Range
-  // 4: Distance | 5: Optional prompts/activities | 6: Review & Finish
-  const [step, setStep] = useState(existing.onboardingCompleted ? 1 : 0);
+  const requestedStep = params.step ? Math.max(0, Math.min(6, Number(params.step) || 0)) : null;
+  // 6-step progressive setup; jumps directly to requested section when editing from Date Profile!
+  const [step, setStep] = useState(
+    requestedStep !== null ? requestedStep : existing.onboardingCompleted ? 6 : 0
+  );
   const [datingIntentions, setDatingIntentions] = useState<DatingIntention[]>(
     existing.datingIntentions.length ? existing.datingIntentions : ['long_term', 'exploring']
   );
@@ -515,6 +517,11 @@ export default function DateOnboardingScreen() {
               onEdit={() => setStep(1)}
             />
             <ReviewRow
+              label="Gender identity"
+              value={GENDER_IDENTITY_LABELS[genderIdentity]}
+              onEdit={() => setStep(2)}
+            />
+            <ReviewRow
               label="Open to meeting"
               value={`${interestedIn.map((k) => ATTRACTION_LABELS[k]).join(', ')} (Private)`}
               onEdit={() => setStep(2)}
@@ -528,6 +535,15 @@ export default function DateOnboardingScreen() {
               label="Distance"
               value={maxDistanceKm === 100 ? 'Anywhere in my city' : `Within ${maxDistanceKm} km`}
               onEdit={() => setStep(4)}
+            />
+            <ReviewRow
+              label="Vibe & prompts"
+              value={
+                selectedPrompts.length > 0
+                  ? selectedPrompts.map((p) => p.answer).join(' · ')
+                  : 'Optional — tap to add'
+              }
+              onEdit={() => setStep(5)}
             />
             {idealFirstDate ? (
               <ReviewRow label="Ideal first date" value={idealFirstDate} onEdit={() => setStep(5)} />

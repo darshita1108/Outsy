@@ -19,6 +19,7 @@ import { Alert } from '../src/lib/alert';
 import { useAuthStore } from '../src/store/authStore';
 import { useDemoStore } from '../src/store/demoStore';
 import { useOutseeStore } from '../src/store/outseeStore';
+import { useDateStore } from '../src/store/dateStore';
 import { spacing, typography } from '../src/theme/tokens';
 
 export default function SettingsScreen() {
@@ -178,7 +179,7 @@ export default function SettingsScreen() {
           icon="heart-outline"
           label="Date mode preferences"
           sub={outsee.dateOnboardingCompleted ? 'Update dating intentions & range' : 'Not set up yet'}
-          onPress={() => router.push('/date-onboarding')}
+          onPress={() => router.push('/date-onboarding?step=6' as never)}
         />
         <NavRow
           icon="people-outline"
@@ -235,6 +236,7 @@ export default function SettingsScreen() {
           icon="refresh-outline"
           onPress={() => {
             outsee.resetOnboardingForTest();
+            useDateStore.getState().resetForTest();
             router.replace('/(auth)/welcome');
           }}
         />

@@ -35,6 +35,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useDemoStore } from '../../src/store/demoStore';
 import { useModeStore } from '../../src/store/modeStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
+import { useDateStore } from '../../src/store/dateStore';
 import { useTheme, useThemeStore } from '../../src/store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
@@ -180,6 +181,7 @@ export default function ProfileTabScreen() {
             style: 'destructive',
             onPress: () => {
               outsee.resetOnboardingForTest();
+              useDateStore.getState().resetForTest();
               reset();
               router.replace('/(auth)/welcome');
             },
@@ -503,7 +505,7 @@ export default function ProfileTabScreen() {
         <View style={styles.rowBetween}>
           <Text style={[typography.h3, { color: theme.text }]}>Experience mode</Text>
           {outsee.dateOnboardingCompleted ? (
-            <Pressable onPress={() => router.push('/date-onboarding')} hitSlop={8}>
+            <Pressable onPress={() => router.push('/date-onboarding?step=6' as never)} hitSlop={8}>
               <Text style={[typography.captionStrong, { color: theme.coral }]}>Edit Date prefs</Text>
             </Pressable>
           ) : null}
@@ -576,7 +578,7 @@ export default function ProfileTabScreen() {
           icon="heart-outline"
           label="Date mode preferences"
           sub={outsee.dateOnboardingCompleted ? 'Update dating intentions & range' : 'Set up Date mode'}
-          onPress={() => router.push('/date-onboarding')}
+          onPress={() => router.push('/date-onboarding?step=6' as never)}
         />
         <AccountRow
           icon="people-outline"

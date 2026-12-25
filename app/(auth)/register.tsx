@@ -1,17 +1,35 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Link, useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, ConfigBanner, Input, Screen } from '../../src/components/ui';
+import { Button, Card, ConfigBanner, Input } from '../../src/components/ui';
 import { signUpWithEmail } from '../../src/services/authService';
+import { useDemoStore } from '../../src/store/demoStore';
+import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, passwordSchema } from '../../src/lib/validation';
-import { normalizeError } from '../../src/lib/supabase';
+import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
 import { useTheme } from '../../src/store/themeStore';
-import { radius, spacing, typography } from '../../src/theme/tokens';
+import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
+
+const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
 
 export default function RegisterScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const setDemoEnabled = useDemoStore((s) => s.setEnabled);
+  const setPreviewGuestActive = useOutseeStore((s) => s.setPreviewGuestActive);
+  const updateProfileLocal = useOutseeStore((s) => s.updateProfileLocal);
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +42,7 @@ export default function RegisterScreen() {
     setError(null);
     setSuccessMsg(null);
     if (fullName.trim().length < 2) {
-      setError('Enter your full name.');
+      setError('Enter your name.');
       return;
     }
     const eRes = emailSchema.safeParse(email);
@@ -38,9 +56,18 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (!isSupabaseConfigured) {
+      updateProfileLocal({ fullName: fullName.trim() });
+      setDemoEnabled(true);
+      setPreviewGuestActive(true);
+      router.replace('/onboarding');
+      return;
+    }
+
     setLoading(true);
     try {
-      const data = await signUpWithEmail(eRes.data, password, fullName);
+      const data = await signUpWithEmail(eRes.data, password, fullName.trim());
+      updateProfileLocal({ fullName: fullName.trim() });
       if (data.session) {
         router.replace('/onboarding');
       } else {
@@ -56,84 +83,181 @@ export default function RegisterScreen() {
   };
 
   return (
-    <Screen scroll maxWidth={480} contentContainerStyle={styles.outer}>
-      <ConfigBanner />
-      <Card style={{ gap: spacing.lg }}>
-        <View style={{ alignItems: 'center', gap: 6 }}>
-          <View style={[styles.logoMark, { backgroundColor: theme.primary }]}>
-            <Ionicons name="compass" size={24} color={theme.primaryText} />
-          </View>
-          <Text style={[typography.h1, { color: theme.text }]}>Create your account</Text>
-          <Text style={[typography.caption, { color: theme.textMuted, textAlign: 'center' }]}>
-            Make plans, meet verified people with shared interests, and split expenses effortlessly.
-          </Text>
-        </View>
+    <View style={styles.root}>
+      <Image
+        source={WELCOME_HERO}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
+        resizeMode="cover"
+      />
+      <View style={styles.overlay} pointerEvents="none" />
+      <SafeAreaView style={{ flex: 1 }}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.inner}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Pressable
+                  onPress={() => router.replace('/(auth)/welcome')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back to Welcome"
+                  style={styles.backCircle}
+                >
+                  <Ionicons name="arrow-back" size={19} color="#FAF6F1" />
+                </Pressable>
+              </View>
 
-        <View style={{ gap: spacing.md }}>
-          <Input
-            label="Full name"
-            placeholder="Aarav Mehta"
-            leftIcon="person-outline"
-            value={fullName}
-            onChangeText={setFullName}
-          />
-          <Input
-            label="Email address"
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            leftIcon="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-          />
-          <Input
-            label="Password"
-            placeholder="At least 8 characters"
-            secureTextEntry={!showPassword}
-            leftIcon="lock-closed-outline"
-            value={password}
-            onChangeText={setPassword}
-            rightAction={
-              <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
-                <Ionicons
-                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                  size={19}
-                  color={theme.textMuted}
-                />
-              </Pressable>
-            }
-          />
+              <View style={styles.brandBlock}>
+                <Text style={styles.wordmark}>outsy.</Text>
+                <Text style={styles.tagline}>
+                  Discover amazing plans and the people behind them.
+                </Text>
+              </View>
 
-          {error ? (
-            <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
-              <Ionicons name="alert-circle-outline" size={16} color={theme.error} />
-              <Text style={[typography.caption, { color: theme.error, flex: 1 }]}>{error}</Text>
+              <ConfigBanner />
+
+              <Card style={styles.card}>
+                <View style={{ gap: 4 }}>
+                  <Text style={[typography.h1, { color: theme.text, textAlign: 'center' }]}>
+                    Create your account
+                  </Text>
+                  <Text style={[typography.caption, { color: theme.textMuted, textAlign: 'center' }]}>
+                    Start discovering real-world plans and great people around you.
+                  </Text>
+                </View>
+
+                <View style={{ gap: spacing.md }}>
+                  <Input
+                    label="Your name"
+                    placeholder="Ananya Rao"
+                    leftIcon="person-outline"
+                    value={fullName}
+                    onChangeText={setFullName}
+                  />
+                  <Input
+                    label="Email address"
+                    placeholder="you@example.com"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    leftIcon="mail-outline"
+                    value={email}
+                    onChangeText={setEmail}
+                  />
+                  <Input
+                    label="Password"
+                    placeholder="At least 8 characters"
+                    secureTextEntry={!showPassword}
+                    leftIcon="lock-closed-outline"
+                    value={password}
+                    onChangeText={setPassword}
+                    rightAction={
+                      <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
+                        <Ionicons
+                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                          size={19}
+                          color={theme.textMuted}
+                        />
+                      </Pressable>
+                    }
+                  />
+
+                  {error ? (
+                    <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
+                      <Ionicons name="alert-circle-outline" size={16} color={theme.error} />
+                      <Text style={[typography.caption, { color: theme.error, flex: 1 }]}>{error}</Text>
+                    </View>
+                  ) : null}
+                  {successMsg ? (
+                    <View style={[styles.banner, { backgroundColor: theme.successSoft, borderColor: theme.success }]}>
+                      <Ionicons name="checkmark-circle-outline" size={16} color={theme.success} />
+                      <Text style={[typography.caption, { color: theme.success, flex: 1 }]}>{successMsg}</Text>
+                    </View>
+                  ) : null}
+
+                  <Button title="Get Started" onPress={handleRegister} loading={loading} size="lg" />
+                  <Button
+                    title="Mock Sign Up · Skip Auth (Testing)"
+                    variant="secondary"
+                    icon="flask-outline"
+                    onPress={() => {
+                      setDemoEnabled(true);
+                      setPreviewGuestActive(true);
+                      updateProfileLocal({ fullName: fullName.trim() || 'Demo Explorer' });
+                      router.replace('/onboarding');
+                    }}
+                  />
+                </View>
+
+                <View style={styles.footerRow}>
+                  <Text style={[typography.caption, { color: theme.textMuted }]}>
+                    Already have an account?{' '}
+                  </Text>
+                  <Link href="/(auth)/login" style={[typography.captionStrong, { color: theme.text }]}>
+                    Log In →
+                  </Link>
+                </View>
+              </Card>
             </View>
-          ) : null}
-          {successMsg ? (
-            <View style={[styles.banner, { backgroundColor: theme.successSoft, borderColor: theme.success }]}>
-              <Ionicons name="checkmark-circle-outline" size={16} color={theme.success} />
-              <Text style={[typography.caption, { color: theme.success, flex: 1 }]}>{successMsg}</Text>
-            </View>
-          ) : null}
-
-          <Button title="Create account" onPress={handleRegister} loading={loading} size="lg" />
-        </View>
-
-        <View style={styles.footerRow}>
-          <Text style={[typography.caption, { color: theme.textMuted }]}>Already have an account? </Text>
-          <Link href="/(auth)/login" style={[typography.captionStrong, { color: theme.text }]}>
-            Sign in →
-          </Link>
-        </View>
-      </Card>
-    </Screen>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  outer: { flexGrow: 1, justifyContent: 'center', paddingVertical: spacing.xxl },
-  logoMark: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  root: { flex: 1, backgroundColor: '#242120' },
+  overlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(26, 20, 24, 0.42)',
+  },
+  scroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+  },
+  inner: { width: '100%', maxWidth: 460, alignSelf: 'center', gap: spacing.md },
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(36, 33, 32, 0.56)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandBlock: { alignItems: 'center', gap: 4, marginBottom: spacing.xs },
+  wordmark: {
+    fontFamily: fontFamilies.serifBold,
+    fontSize: 44,
+    lineHeight: 50,
+    letterSpacing: -1.2,
+    color: '#FAF6F1',
+    textShadowColor: 'rgba(24, 18, 28, 0.35)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
+  },
+  tagline: {
+    ...typography.caption,
+    fontSize: 14,
+    color: 'rgba(250, 246, 241, 0.92)',
+    textAlign: 'center',
+  },
+  card: {
+    gap: spacing.lg,
+    backgroundColor: 'rgba(250, 246, 241, 0.96)',
+    borderRadius: radius.xl,
+    ...shadows.elevated,
+  },
   banner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

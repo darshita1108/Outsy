@@ -1,52 +1,54 @@
 import React from 'react';
-import { Platform, View } from 'react-native';
+import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../src/store/themeStore';
+import { useOutseeStore } from '../../src/store/outseeStore';
+import { computeInboxUnreadCounts } from '../../src/lib/messaging';
 import { useShowDesktopSidebar } from '../../src/components/AppShell';
 import { shadows } from '../../src/theme/tokens';
 
 export default function TabsLayout() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const hideBottomBar = useShowDesktopSidebar();
+  const interestedCount = useOutseeStore((s) => s.interestedPlanIds.length);
+  const directConvs = useOutseeStore((s) => s.directConversations);
+  const planGroupMeta = useOutseeStore((s) => s.planGroupMetaByPlan);
+  const inboxBadge = computeInboxUnreadCounts(
+    Object.values(directConvs),
+    Object.values(planGroupMeta)
+  ).badgeLabel;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarShowLabel: true,
-        tabBarActiveTintColor: theme.mode === 'dark' ? '#090C0B' : '#FFFFFF',
+        tabBarActiveTintColor: theme.text,
         tabBarInactiveTintColor: theme.textMuted,
         tabBarLabelPosition: 'below-icon',
         tabBarStyle: hideBottomBar
           ? { display: 'none' }
           : {
-              position: 'absolute',
-              left: 14,
-              right: 14,
-              bottom: Platform.OS === 'ios' ? 22 : 14,
-              height: 68,
-              borderRadius: 34,
-              backgroundColor: theme.glass,
+              backgroundColor: theme.surface,
               borderTopWidth: 1,
-              borderWidth: 1,
-              borderColor: theme.glassBorder,
-              borderTopColor: theme.glassBorder,
-              paddingHorizontal: 8,
-              paddingVertical: 6,
-              ...shadows.elevated,
+              borderTopColor: theme.border,
+              height: 66 + Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 8),
+              paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 8),
+              paddingTop: 6,
+              ...shadows.card,
             },
         tabBarItemStyle: {
-          paddingVertical: 0,
+          paddingVertical: 2,
           justifyContent: 'center',
-          minHeight: 50,
-          borderRadius: 26,
         },
-        tabBarIconStyle: { marginBottom: 0 },
         tabBarLabelStyle: {
           fontFamily: 'Inter_600SemiBold',
-          fontSize: 10.5,
-          lineHeight: 13,
+          fontSize: 11,
+          lineHeight: 15,
+          paddingBottom: 2,
           marginTop: 2,
         },
       }}
@@ -54,30 +56,38 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="explore"
         options={{
-          title: 'Explore',
-          tabBarAccessibilityLabel: 'Explore plans, events and people',
-          tabBarActiveTintColor: theme.text,
+          title: 'Discover',
+          tabBarAccessibilityLabel: 'Discover plans',
           tabBarIcon: ({ color, focused }) => (
-            <View
-              style={
-                focused
-                  ? {
-                      width: 44,
-                      height: 30,
-                      borderRadius: 15,
-                      backgroundColor: theme.primary,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }
-                  : { height: 30, justifyContent: 'center' }
-              }
-            >
-              <Ionicons
-                name={focused ? 'compass' : 'compass-outline'}
-                size={20}
-                color={focused ? theme.primaryText : String(color)}
-              />
-            </View>
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={22}
+              color={String(color)}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="interested"
+        options={{
+          title: 'Interested',
+          tabBarAccessibilityLabel: 'Interested saved plans',
+          tabBarBadge: interestedCount > 0 ? interestedCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: theme.coral,
+            color: '#FFFFFF',
+            fontSize: 10,
+            fontFamily: 'Inter_700Bold',
+            minWidth: 18,
+            height: 18,
+            lineHeight: 18,
+          },
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'heart' : 'heart-outline'}
+              size={22}
+              color={focused ? '#E7795D' : String(color)}
+            />
           ),
         }}
       />
@@ -85,87 +95,37 @@ export default function TabsLayout() {
         name="my-plans"
         options={{
           title: 'My Plans',
-          tabBarAccessibilityLabel: 'My created, joined and saved plans',
-          tabBarActiveTintColor: theme.text,
+          tabBarAccessibilityLabel: 'My created and joined plans',
           tabBarIcon: ({ color, focused }) => (
-            <View
-              style={
-                focused
-                  ? {
-                      width: 44,
-                      height: 30,
-                      borderRadius: 15,
-                      backgroundColor: theme.primary,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }
-                  : { height: 30, justifyContent: 'center' }
-              }
-            >
-              <Ionicons
-                name={focused ? 'calendar' : 'calendar-outline'}
-                size={19}
-                color={focused ? theme.primaryText : String(color)}
-              />
-            </View>
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="create"
-        options={{
-          title: 'Create',
-          tabBarAccessibilityLabel: 'Create a new plan',
-          tabBarActiveTintColor: theme.text,
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={{
-                width: 46,
-                height: 30,
-                borderRadius: 15,
-                backgroundColor: focused ? theme.primary : theme.surfaceMuted,
-                borderWidth: focused ? 0 : 1,
-                borderColor: theme.borderStrong,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Ionicons
-                name="add"
-                size={21}
-                color={focused ? theme.primaryText : theme.text}
-              />
-            </View>
+            <Ionicons
+              name={focused ? 'calendar' : 'calendar-outline'}
+              size={21}
+              color={String(color)}
+            />
           ),
         }}
       />
       <Tabs.Screen
         name="inbox"
         options={{
-          title: 'Chats',
-          tabBarAccessibilityLabel: 'Group chats and messages',
-          tabBarActiveTintColor: theme.text,
+          title: 'Inbox',
+          tabBarAccessibilityLabel: 'Messages and group chats',
+          tabBarBadge: inboxBadge ?? undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: theme.coral,
+            color: '#FFFFFF',
+            fontSize: 10,
+            fontFamily: 'Inter_700Bold',
+            minWidth: 18,
+            height: 18,
+            lineHeight: 18,
+          },
           tabBarIcon: ({ color, focused }) => (
-            <View
-              style={
-                focused
-                  ? {
-                      width: 44,
-                      height: 30,
-                      borderRadius: 15,
-                      backgroundColor: theme.primary,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }
-                  : { height: 30, justifyContent: 'center' }
-              }
-            >
-              <Ionicons
-                name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-                size={19}
-                color={focused ? theme.primaryText : String(color)}
-              />
-            </View>
+            <Ionicons
+              name={focused ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'}
+              size={21}
+              color={String(color)}
+            />
           ),
         }}
       />
@@ -174,32 +134,17 @@ export default function TabsLayout() {
         options={{
           title: 'Profile',
           tabBarAccessibilityLabel: 'Your profile and settings',
-          tabBarActiveTintColor: theme.text,
           tabBarIcon: ({ color, focused }) => (
-            <View
-              style={
-                focused
-                  ? {
-                      width: 44,
-                      height: 30,
-                      borderRadius: 15,
-                      backgroundColor: theme.primary,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }
-                  : { height: 30, justifyContent: 'center' }
-              }
-            >
-              <Ionicons
-                name={focused ? 'person' : 'person-outline'}
-                size={19}
-                color={focused ? theme.primaryText : String(color)}
-              />
-            </View>
+            <Ionicons
+              name={focused ? 'person' : 'person-outline'}
+              size={21}
+              color={String(color)}
+            />
           ),
         }}
       />
-      {/* Expenses remains accessible via Left Navbar, Profile & Plan Details */}
+      {/* Create Plan & Expenses stay accessible from Discover, My Plans, and sidebar without adding a 6th tab */}
+      <Tabs.Screen name="create" options={{ href: null }} />
       <Tabs.Screen name="expenses" options={{ href: null }} />
     </Tabs>
   );

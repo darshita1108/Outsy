@@ -64,3 +64,52 @@ export async function sharePlan(plan: ShareablePlan, opts: { invite?: boolean } 
     return 'unavailable';
   }
 }
+
+export function profileUrl(userId: string): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    return `${window.location.origin}/profile/${userId}`;
+  }
+  return Linking.createURL(`profile/${userId}`);
+}
+
+export async function shareProfile(input: {
+  id: string;
+  displayName: string;
+  city?: string | null;
+}): Promise<ShareResult> {
+  const url = profileUrl(input.id);
+  const message = input.city
+    ? `Connect with ${input.displayName} from ${input.city} on OUTSY.`
+    : `Connect with ${input.displayName} on OUTSY.`;
+
+  if (Platform.OS === 'web') {
+    const nav = typeof navigator !== 'undefined' ? (navigator as Navigator) : undefined;
+    if (nav?.share) {
+      try {
+        await nav.share({ title: `${input.displayName} on OUTSY`, text: message, url });
+        return 'shared';
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') return 'dismissed';
+      }
+    }
+    if (nav?.clipboard?.writeText) {
+      try {
+        await nav.clipboard.writeText(`${message}\n${url}`);
+        return 'copied';
+      } catch {
+        return 'unavailable';
+      }
+    }
+    return 'unavailable';
+  }
+
+  try {
+    const res = await Share.share(
+      Platform.OS === 'ios' ? { message, url } : { message: `${message}\n${url}` },
+      { subject: `${input.displayName} on OUTSY` }
+    );
+    return res.action === Share.dismissedAction ? 'dismissed' : 'shared';
+  } catch {
+    return 'unavailable';
+  }
+}

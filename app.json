@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#17132C"
+      "backgroundColor": "#FAF6F1"
     },
     "ios": {
       "supportsTablet": true,
@@ -64,9 +64,9 @@
       "output": "single",
       "name": "OUTSY",
       "shortName": "OUTSY",
-      "description": "Your city. Your people. Your experiences. Discover plans, local events, and connections.",
-      "themeColor": "#17132C",
-      "backgroundColor": "#FFF4E8"
+      "description": "Discover plans. Meet people. Make it happen.",
+      "themeColor": "#242120",
+      "backgroundColor": "#FAF6F1"
     },
     "plugins": [
       "expo-router",

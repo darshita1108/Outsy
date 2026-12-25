@@ -1,29 +1,60 @@
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
+  Chip,
   EmptyState,
   Screen,
-  SegmentedControl,
 } from '../../src/components/ui';
 import { fetchMyConversations } from '../../src/services/groupBuilderService';
-import {
-  fetchNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-  subscribeToNotifications,
-} from '../../src/services/notificationService';
+import { markAllNotificationsRead } from '../../src/services/notificationService';
+import { computeInboxUnreadCounts } from '../../src/lib/messaging';
+import { getPlanImageSource } from '../../src/lib/imageSource';
+import { isSupabaseConfigured } from '../../src/lib/supabase';
+import { Alert } from '../../src/lib/alert';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDemoStore } from '../../src/store/demoStore';
-import { DEMO_CONVERSATIONS, DEMO_NOTIFICATIONS } from '../../src/data/demoData';
+import { useOutseeStore, type DirectConversationMeta } from '../../src/store/outseeStore';
+import { DEMO_NOTIFICATIONS, DEMO_PLANS, type DemoPlan } from '../../src/data/demoData';
 import { useTheme } from '../../src/store/themeStore';
-import { spacing, typography } from '../../src/theme/tokens';
+import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
+
+type InboxSection = 'messages' | 'groups';
+type FilterMode = 'all' | 'unread';
+
+interface GroupListItem {
+  planId: string;
+  title: string;
+  coverUri?: string | null;
+  categorySlug?: string | null;
+  categoryName?: string | null;
+  memberCount: number;
+  memberAvatars: string[];
+  lastMessage: string;
+  lastMessageAt: string;
+  unreadCount: number;
+  muted: boolean;
+  isCancelled: boolean;
+  isEnded: boolean;
+}
 
 export default function InboxScreen() {
   const router = useRouter();
@@ -31,168 +62,781 @@ export default function InboxScreen() {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const demoEnabled = useDemoStore((s) => s.enabled);
-  const [tab, setTab] = useState<'chats' | 'notifications'>('chats');
+  const outsee = useOutseeStore();
 
-  const convsQuery = useQuery({
+  const [section, setSection] = useState<InboxSection>('messages');
+  const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAlertsModal, setShowAlertsModal] = useState(false);
+  const [dmMenuTarget, setDmMenuTarget] = useState<DirectConversationMeta | null>(null);
+  const [groupMenuTarget, setGroupMenuTarget] = useState<GroupListItem | null>(null);
+
+  const liveConvsQuery = useQuery({
     queryKey: ['my-conversations', user?.id],
     queryFn: () => fetchMyConversations(user!.id),
-    enabled: Boolean(user) && !demoEnabled,
+    enabled: Boolean(user) && isSupabaseConfigured && !demoEnabled,
   });
 
-  const notifQuery = useQuery({
-    queryKey: ['notifications', user?.id],
-    queryFn: () => fetchNotifications(user!.id),
-    enabled: Boolean(user) && !demoEnabled,
-  });
+  // ── Section A: Canonical 1:1 Direct Messages (NEVER mixed with Plan Groups!) ──
+  const allDirectList = useMemo(() => {
+    const blocked = new Set(outsee.blockedHostIds);
+    return Object.values(outsee.directConversations)
+      .filter((c) => !c.archived && !blocked.has(c.otherUserId))
+      .sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+  }, [outsee.directConversations, outsee.blockedHostIds]);
 
-  useEffect(() => {
-    if (!user) return;
-    return subscribeToNotifications(user.id, () => {
-      queryClient.invalidateQueries({ queryKey: ['notifications', user.id] });
+  const filteredDirectList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allDirectList.filter((c) => {
+      if (filterMode === 'unread' && c.unreadCount <= 0) return false;
+      if (q) {
+        const hay = `${c.otherUserName} ${c.lastMessageText}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
-  }, [user, queryClient]);
+  }, [allDirectList, filterMode, searchQuery]);
+
+  // ── Section B: Canonical Plan Groups (1 group per plan; host + accepted ONLY!) ──
+  const allGroupList = useMemo<GroupListItem[]>(() => {
+    const meId = user?.id ?? 'me';
+    const seenPlanIds = new Set<string>();
+    const items: GroupListItem[] = [];
+
+    const pushPlanGroup = (p: DemoPlan) => {
+      if (seenPlanIds.has(p.id)) return;
+      const meta = outsee.planGroupMetaByPlan[p.id];
+      const isHost = Boolean(p.is_user_created || p.host_id === 'me' || (user && p.host_id === user.id));
+      const isAccepted = outsee.joinRequests[p.id]?.status === 'accepted';
+      const isRevoked = Boolean(meta?.revokedUserIds?.includes(meId));
+      // Strict rule: Pending / Interested / Declined / Removed users NEVER see the group!
+      if (!isHost && (!isAccepted || isRevoked)) return;
+
+      seenPlanIds.add(p.id);
+      const msgs = outsee.groupChatsByPlan[p.id] ?? [];
+      const last = msgs[msgs.length - 1];
+      const isCancelled = p.status === 'cancelled' || p.display_status === 'cancelled';
+      const isEnded = !isCancelled && (p.status === 'completed' || new Date(p.starts_at).getTime() < Date.now() - 4 * 3600 * 1000);
+      items.push({
+        planId: p.id,
+        title: p.title,
+        coverUri: p.cover_image_url,
+        categorySlug: p.category_slug,
+        categoryName: p.category_name,
+        memberCount: Math.max(1, p.current_participants),
+        memberAvatars: p.participants_preview.slice(0, 3).map((m) => m.avatar_url).filter(Boolean),
+        lastMessage: last
+          ? last.isSystem
+            ? last.text
+            : `${last.senderName.split(/\s+/)[0]}: ${last.text}`
+          : 'Your plan group is ready!',
+        lastMessageAt: last?.createdAt ?? p.created_at,
+        unreadCount: meta?.unreadCount ?? 0,
+        muted: Boolean(meta?.muted),
+        isCancelled,
+        isEnded,
+      });
+    };
+
+    outsee.createdPlans.forEach(pushPlanGroup);
+    if (demoEnabled) {
+      DEMO_PLANS.forEach(pushPlanGroup);
+    } else {
+      (liveConvsQuery.data ?? []).forEach((c: any) => {
+        if (seenPlanIds.has(c.plan_id)) return;
+        seenPlanIds.add(c.plan_id);
+        items.push({
+          planId: c.plan_id,
+          title: c.title,
+          memberCount: c.member_count ?? 1,
+          memberAvatars: [],
+          lastMessage: c.lastMessage?.body || 'Group chat ready',
+          lastMessageAt: c.updated_at || new Date().toISOString(),
+          unreadCount: c.hasUnread ? 1 : 0,
+          muted: false,
+          isCancelled: false,
+          isEnded: false,
+        });
+      });
+    }
+
+    return items.sort(
+      (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
+    );
+  }, [
+    user,
+    demoEnabled,
+    outsee.createdPlans,
+    outsee.joinRequests,
+    outsee.planGroupMetaByPlan,
+    outsee.groupChatsByPlan,
+    liveConvsQuery.data,
+  ]);
+
+  const filteredGroupList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return allGroupList.filter((g) => {
+      if (filterMode === 'unread' && g.unreadCount <= 0) return false;
+      if (q) {
+        const hay = `${g.title} ${g.lastMessage}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allGroupList, filterMode, searchQuery]);
+
+  const unreadCounts = useMemo(
+    () => computeInboxUnreadCounts(allDirectList, allGroupList),
+    [allDirectList, allGroupList]
+  );
+
+  const notifications = useMemo(
+    () =>
+      demoEnabled
+        ? [...outsee.planNotifications, ...(DEMO_NOTIFICATIONS as any[])]
+        : outsee.planNotifications,
+    [demoEnabled, outsee.planNotifications]
+  );
+  const unreadAlerts = notifications.filter((n) => !n.is_read).length;
 
   if (!user && !demoEnabled) {
     return (
       <Screen scroll maxWidth={560} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}>
         <EmptyState
-          icon="chatbubbles-outline"
+          icon="chatbubble-ellipses-outline"
           title="Your OUTSY Inbox"
-          message="Coordinate plans with real-time group chats, voice notes, join request updates, and poll alerts."
-          actionLabel="Sign in"
+          message="Connect 1:1 with people and coordinate automatically inside your plan groups."
+          actionLabel="Log In"
           onAction={() => router.push('/(auth)/login')}
         />
       </Screen>
     );
   }
 
-  const conversations = demoEnabled
-    ? DEMO_CONVERSATIONS.map((c) => ({
-        id: c.id,
-        plan_id: c.plan_id,
-        title: c.title,
-        hasUnread: c.unread_count > 0,
-        lastMessage: { body: c.last_message, message_type: 'text', sender: { full_name: '' } },
-      }))
-    : convsQuery.data ?? [];
-  const notifications = demoEnabled ? (DEMO_NOTIFICATIONS as any[]) : notifQuery.data ?? [];
-  const unreadNotifs = notifications.filter((n) => !n.is_read).length;
-
   return (
-    <Screen scroll maxWidth={720} contentContainerStyle={styles.container}>
-      <View style={{ gap: 4 }}>
-        <Text style={[typography.hero, { color: theme.text }]}>Inbox</Text>
-        <Text style={[typography.caption, { color: theme.textMuted }]}>
-          Real-time group chats and outing alerts
-        </Text>
+    <Screen scroll maxWidth={760} contentContainerStyle={styles.container}>
+      {/* Top Header */}
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={[typography.display, { color: theme.text }]}>Inbox</Text>
+          <Text style={[typography.caption, { color: theme.textMuted }]}>
+            Direct messages &amp; plan group chats
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable
+            onPress={() => setShowAlertsModal(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Alerts and notifications"
+            style={[styles.iconCircle, { backgroundColor: theme.surface, borderColor: theme.border }]}
+          >
+            <Ionicons name="notifications-outline" size={19} color={theme.text} />
+            {unreadAlerts > 0 ? (
+              <View style={styles.miniDot}>
+                <Text style={styles.miniDotText}>{unreadAlerts > 9 ? '9+' : unreadAlerts}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/messages/new' as never)}
+            accessibilityRole="button"
+            accessibilityLabel="New direct message"
+            style={[styles.composeBtn, { backgroundColor: theme.primary }]}
+          >
+            <Ionicons name="create-outline" size={18} color={theme.primaryText} />
+            <Text style={[styles.composeText, { color: theme.primaryText }]}>New</Text>
+          </Pressable>
+        </View>
       </View>
 
-      <SegmentedControl
-        options={[
-          { key: 'chats', label: `Group Chats (${conversations.length})` },
-          { key: 'notifications', label: `Alerts${unreadNotifs > 0 ? ` (${unreadNotifs})` : ''}` },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
-
-      {tab === 'chats' ? (
-        conversations.length === 0 ? (
-          <EmptyState
-            icon="chatbubble-ellipses-outline"
-            title="No group chats yet"
-            message="When you host or get approved for a plan, its private group chat opens here automatically."
-            actionLabel="Discover plans"
-            onAction={() => router.push('/(tabs)/explore')}
-          />
-        ) : (
-          conversations.map((c: any) => (
-            <Card
-              key={c.id}
-              onPress={() => router.push(`/plans/${c.plan_id}/chat`)}
-              style={[styles.rowCard, c.hasUnread && { borderColor: theme.text }]}
+      {/* Two Clear Primary Tabs: Messages · Plan Groups (with separate unread counts!) */}
+      <View style={[styles.tabBar, { backgroundColor: theme.surfaceMuted }]}>
+        {([
+          { key: 'messages', label: 'Messages', unread: unreadCounts.directUnread },
+          { key: 'groups', label: 'Plan Groups', unread: unreadCounts.groupUnread },
+        ] as const).map((t) => {
+          const active = section === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => setSection(t.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={[
+                styles.tabBtn,
+                active && [{ backgroundColor: theme.surface }, shadows.card],
+                Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
+              ]}
             >
-              <View style={[styles.chatIcon, { backgroundColor: c.hasUnread ? theme.primary : theme.surfaceMuted }]}>
-                <Ionicons
-                  name="chatbubbles-outline"
-                  size={20}
-                  color={c.hasUnread ? theme.primaryText : theme.text}
-                />
-              </View>
-              <View style={{ flex: 1, gap: 3 }}>
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.bodyStrong, { color: theme.text, flex: 1 }]} numberOfLines={1}>
-                    {c.title}
-                  </Text>
-                  {c.hasUnread ? <Badge label="New" tone="accent" /> : null}
+              <Text
+                style={[
+                  styles.tabLabel,
+                  { color: active ? theme.text : theme.textMuted },
+                ]}
+              >
+                {t.label}
+              </Text>
+              {t.unread > 0 ? (
+                <View style={[styles.unreadPill, { backgroundColor: theme.coral }]}>
+                  <Text style={styles.unreadPillText}>{t.unread > 9 ? '9+' : t.unread}</Text>
                 </View>
-                <Text style={[typography.caption, { color: theme.textMuted }]} numberOfLines={1}>
-                  {c.lastMessage
-                    ? c.lastMessage.message_type === 'audio'
-                      ? `${c.lastMessage.sender?.full_name || 'Member'}: Voice message`
-                      : c.lastMessage.message_type === 'image'
-                      ? `${c.lastMessage.sender?.full_name || 'Member'}: Sent a photo`
-                      : `${c.lastMessage.sender?.full_name || 'Member'}: ${c.lastMessage.body}`
-                    : `${c.plan?.venue_name || ''} · ${c.plan?.city || ''}`}
-                </Text>
-              </View>
-            </Card>
-          ))
-        )
-      ) : (
-        <View style={{ gap: spacing.sm }}>
-          {unreadNotifs > 0 && user && !demoEnabled ? (
-            <Button
-              title="Mark all as read"
-              variant="secondary"
-              size="sm"
-              onPress={async () => {
-                await markAllNotificationsRead(user.id);
-                queryClient.invalidateQueries({ queryKey: ['notifications', user.id] });
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Search + All / Unread filter */}
+      <View style={styles.searchRow}>
+        <View style={[styles.searchBox, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Ionicons name="search-outline" size={17} color={theme.textMuted} />
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder={
+              section === 'messages' ? 'Search people or messages...' : 'Search plan groups...'
+            }
+            placeholderTextColor={theme.textMuted}
+            style={[styles.searchInput, { color: theme.text }]}
+          />
+          {searchQuery ? (
+            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={17} color={theme.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Chip
+          label="All"
+          selected={filterMode === 'all'}
+          onPress={() => setFilterMode('all')}
+        />
+        <Chip
+          label="Unread"
+          selected={filterMode === 'unread'}
+          onPress={() => setFilterMode('unread')}
+        />
+      </View>
+
+      {/* ── SECTION A: DIRECT MESSAGES ────────────────────────────────────────── */}
+      {section === 'messages' ? (
+        filteredDirectList.length === 0 ? (
+          searchQuery || filterMode === 'unread' ? (
+            <EmptyState
+              icon="search-outline"
+              title="No conversations found."
+              message="Try clearing your search or switching back to All messages."
+              actionLabel="Clear search"
+              onAction={() => {
+                setSearchQuery('');
+                setFilterMode('all');
               }}
             />
-          ) : null}
-          {notifications.length === 0 ? (
+          ) : (
             <EmptyState
-              icon="notifications-off-outline"
-              title="All caught up"
-              message="Join requests, approvals, waitlists, polls, and expense updates appear here."
+              icon="chatbubble-outline"
+              title="No conversations yet"
+              message="Found someone interesting? Start a conversation."
+              actionLabel="Explore People"
+              onAction={() => router.push('/people' as never)}
+            />
+          )
+        ) : (
+          <View style={{ gap: spacing.xs + 2 }}>
+            {filteredDirectList.map((conv) => (
+              <Pressable
+                key={conv.id}
+                onPress={() => {
+                  outsee.markDirectRead(conv.id);
+                  router.push(`/messages/${conv.id}` as never);
+                }}
+                onLongPress={() => setDmMenuTarget(conv)}
+                style={({ pressed }) => [
+                  styles.convRow,
+                  {
+                    backgroundColor: conv.unreadCount > 0 ? theme.surface : theme.surface,
+                    borderColor: conv.unreadCount > 0 ? theme.text : theme.border,
+                    opacity: pressed ? 0.92 : 1,
+                  },
+                  shadows.card,
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
+                ]}
+              >
+                <Avatar uri={conv.otherUserAvatar} name={conv.otherUserName} size={50} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                      <Text style={[typography.bodyStrong, { color: theme.text }]} numberOfLines={1}>
+                        {conv.otherUserName}
+                      </Text>
+                      {conv.otherUserVerified ? (
+                        <Ionicons name="checkmark-circle" size={14} color="#2E6A47" />
+                      ) : null}
+                      {conv.muted ? (
+                        <Ionicons name="notifications-off-outline" size={13} color={theme.textMuted} />
+                      ) : null}
+                    </View>
+                    <Text style={[typography.micro, { color: theme.textMuted }]}>
+                      {formatDistanceToNow(new Date(conv.lastMessageAt), { addSuffix: true })}
+                    </Text>
+                  </View>
+                  <View style={styles.rowBetween}>
+                    <Text
+                      style={[
+                        typography.caption,
+                        {
+                          color: conv.unreadCount > 0 ? theme.text : theme.textMuted,
+                          fontFamily: conv.unreadCount > 0 ? fontFamilies.bodySemi : fontFamilies.body,
+                          flex: 1,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {conv.lastMessageText || 'Say hello!'}
+                    </Text>
+                    {conv.unreadCount > 0 ? (
+                      <View style={[styles.unreadPill, { backgroundColor: theme.coral }]}>
+                        <Text style={styles.unreadPillText}>
+                          {conv.unreadCount > 9 ? '9+' : conv.unreadCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setDmMenuTarget(conv);
+                  }}
+                  hitSlop={10}
+                  accessibilityLabel="Conversation options"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={18} color={theme.textMuted} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )
+      ) : null}
+
+      {/* ── SECTION B: PLAN GROUPS (1 group per plan!) ────────────────────────── */}
+      {section === 'groups' ? (
+        filteredGroupList.length === 0 ? (
+          searchQuery || filterMode === 'unread' ? (
+            <EmptyState
+              icon="search-outline"
+              title="No conversations found."
+              message="Try clearing your search or switching back to All groups."
+              actionLabel="Clear search"
+              onAction={() => {
+                setSearchQuery('');
+                setFilterMode('all');
+              }}
             />
           ) : (
-            notifications.map((n) => (
-              <Card
-                key={n.id}
-                style={[{ gap: 4 }, !n.is_read && { borderColor: theme.text }]}
+            <EmptyState
+              icon="people-outline"
+              title="Your plan groups will appear here"
+              message="Once a host accepts your request to join a plan, you'll automatically be added to its group."
+              actionLabel="Discover Plans"
+              onAction={() => router.push('/(tabs)/explore')}
+            />
+          )
+        ) : (
+          <View style={{ gap: spacing.xs + 2 }}>
+            {filteredGroupList.map((group) => (
+              <Pressable
+                key={group.planId}
+                onPress={() => {
+                  outsee.markGroupRead(group.planId);
+                  router.push(`/plans/${group.planId}/chat` as never);
+                }}
+                onLongPress={() => setGroupMenuTarget(group)}
+                style={({ pressed }) => [
+                  styles.convRow,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: group.unreadCount > 0 ? theme.text : theme.border,
+                    opacity: pressed ? 0.92 : 1,
+                  },
+                  shadows.card,
+                  Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
+                ]}
+              >
+                <Image
+                  source={getPlanImageSource({
+                    cover_image_url: group.coverUri,
+                    category_slug: group.categorySlug,
+                    category_name: group.categoryName,
+                    title: group.title,
+                  })}
+                  style={styles.groupCover}
+                  resizeMode="cover"
+                />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Text style={[typography.bodyStrong, { color: theme.text }]} numberOfLines={1}>
+                        {group.title}
+                      </Text>
+                      {group.isCancelled ? <Badge label="Cancelled" tone="error" /> : null}
+                      {group.isEnded ? <Badge label="Ended" tone="neutral" /> : null}
+                      {group.muted ? (
+                        <Ionicons name="notifications-off-outline" size={13} color={theme.textMuted} />
+                      ) : null}
+                    </View>
+                    <Text style={[typography.micro, { color: theme.textMuted }]}>
+                      {formatDistanceToNow(new Date(group.lastMessageAt), { addSuffix: true })}
+                    </Text>
+                  </View>
+                  <Text style={[typography.micro, { color: theme.textSecondary }]}>
+                    {group.memberCount} member{group.memberCount === 1 ? '' : 's'}
+                  </Text>
+                  <View style={styles.rowBetween}>
+                    <Text
+                      style={[
+                        typography.caption,
+                        {
+                          color: group.unreadCount > 0 ? theme.text : theme.textMuted,
+                          flex: 1,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {group.lastMessage}
+                    </Text>
+                    {group.unreadCount > 0 ? (
+                      <View style={[styles.unreadPill, { backgroundColor: theme.coral }]}>
+                        <Text style={styles.unreadPillText}>
+                          {group.unreadCount > 9 ? '9+' : group.unreadCount}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setGroupMenuTarget(group);
+                  }}
+                  hitSlop={10}
+                  accessibilityLabel="Group options"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={18} color={theme.textMuted} />
+                </Pressable>
+              </Pressable>
+            ))}
+          </View>
+        )
+      ) : null}
+
+      {/* Direct Conversation Quick Actions Modal */}
+      <Modal
+        visible={Boolean(dmMenuTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDmMenuTarget(null)}
+      >
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: theme.overlay }]}
+          onPress={() => setDmMenuTarget(null)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[styles.actionSheet, { backgroundColor: theme.surface }]}
+          >
+            <Text style={[typography.h2, { color: theme.text }]}>
+              {dmMenuTarget?.otherUserName}
+            </Text>
+            <SheetAction
+              icon="person-outline"
+              label="View Profile"
+              onPress={() => {
+                const uid = dmMenuTarget?.otherUserId;
+                setDmMenuTarget(null);
+                if (uid) router.push(`/profile/${uid}` as never);
+              }}
+            />
+            <SheetAction
+              icon={dmMenuTarget?.muted ? 'notifications-outline' : 'notifications-off-outline'}
+              label={dmMenuTarget?.muted ? 'Unmute conversation' : 'Mute conversation'}
+              onPress={() => {
+                if (dmMenuTarget) outsee.toggleDirectMute(dmMenuTarget.id);
+                setDmMenuTarget(null);
+              }}
+            />
+            <SheetAction
+              icon="archive-outline"
+              label="Archive conversation"
+              onPress={() => {
+                if (dmMenuTarget) outsee.toggleDirectArchive(dmMenuTarget.id);
+                setDmMenuTarget(null);
+              }}
+            />
+            <SheetAction
+              icon="trash-outline"
+              label="Clear chat for me"
+              destructive
+              onPress={() => {
+                const id = dmMenuTarget?.id;
+                setDmMenuTarget(null);
+                if (!id) return;
+                Alert.alert('Clear chat?', 'This clears your local chat history only.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Clear', style: 'destructive', onPress: () => outsee.clearDirectChat(id) },
+                ]);
+              }}
+            />
+            <SheetAction
+              icon="ban-outline"
+              label="Block user"
+              destructive
+              onPress={() => {
+                const uid = dmMenuTarget?.otherUserId;
+                setDmMenuTarget(null);
+                if (!uid) return;
+                Alert.alert('Block user?', 'They will no longer be able to message you.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Block', style: 'destructive', onPress: () => outsee.blockHostLocal(uid) },
+                ]);
+              }}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Plan Group Quick Actions Modal */}
+      <Modal
+        visible={Boolean(groupMenuTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setGroupMenuTarget(null)}
+      >
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: theme.overlay }]}
+          onPress={() => setGroupMenuTarget(null)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[styles.actionSheet, { backgroundColor: theme.surface }]}
+          >
+            <Text style={[typography.h2, { color: theme.text }]}>{groupMenuTarget?.title}</Text>
+            <SheetAction
+              icon="calendar-outline"
+              label="View Plan Details"
+              onPress={() => {
+                const pid = groupMenuTarget?.planId;
+                setGroupMenuTarget(null);
+                if (pid) router.push(`/plans/${pid}` as never);
+              }}
+            />
+            <SheetAction
+              icon="chatbubbles-outline"
+              label="Open Group Chat"
+              onPress={() => {
+                const pid = groupMenuTarget?.planId;
+                setGroupMenuTarget(null);
+                if (pid) router.push(`/plans/${pid}/chat` as never);
+              }}
+            />
+            <SheetAction
+              icon={groupMenuTarget?.muted ? 'notifications-outline' : 'notifications-off-outline'}
+              label={groupMenuTarget?.muted ? 'Unmute group' : 'Mute group'}
+              onPress={() => {
+                if (groupMenuTarget) outsee.toggleGroupMute(groupMenuTarget.planId);
+                setGroupMenuTarget(null);
+              }}
+            />
+            <SheetAction
+              icon="flag-outline"
+              label="Report group"
+              destructive
+              onPress={() => {
+                setGroupMenuTarget(null);
+                Alert.alert('Reported', 'Our safety team will review this group.');
+              }}
+            />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Alerts / Notifications Modal */}
+      <Modal
+        visible={showAlertsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowAlertsModal(false)}
+      >
+        <Pressable
+          style={[styles.modalBackdrop, { backgroundColor: theme.overlay }]}
+          onPress={() => setShowAlertsModal(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[styles.actionSheet, { backgroundColor: theme.surface, maxHeight: '80%' }]}
+          >
+            <View style={styles.rowBetween}>
+              <Text style={[typography.h1, { color: theme.text }]}>Alerts</Text>
+              <Button
+                title="Mark all read"
+                size="sm"
+                variant="ghost"
                 onPress={async () => {
-                  if (demoEnabled || !user) return;
-                  if (!n.is_read) {
-                    await markNotificationRead(n.id);
+                  outsee.markAllPlanNotifsRead();
+                  if (user && !demoEnabled && isSupabaseConfigured) {
+                    await markAllNotificationsRead(user.id).catch(() => {});
                     queryClient.invalidateQueries({ queryKey: ['notifications', user.id] });
                   }
-                  if (n.entity_type === 'plan' && n.entity_id) {
-                    router.push(`/plans/${n.entity_id}`);
-                  }
                 }}
-              >
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.bodyStrong, { color: theme.text, flex: 1 }]}>{n.title}</Text>
-                  <Text style={[typography.micro, { color: theme.textMuted }]}>
-                    {formatDistanceToNow(new Date(n.created_at), { addSuffix: true })}
-                  </Text>
-                </View>
-                <Text style={[typography.caption, { color: theme.textSecondary }]}>{n.body}</Text>
-              </Card>
-            ))
-          )}
-        </View>
-      )}
+              />
+            </View>
+            <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ gap: spacing.sm }}>
+              {notifications.length === 0 ? (
+                <Text style={[typography.caption, { color: theme.textMuted }]}>All caught up.</Text>
+              ) : (
+                notifications.map((n) => (
+                  <Card
+                    key={n.id}
+                    style={{ gap: 3, borderColor: n.is_read ? theme.border : theme.text }}
+                    onPress={() => {
+                      setShowAlertsModal(false);
+                      if (n.planId) router.push(`/plans/${n.planId}` as never);
+                    }}
+                  >
+                    <Text style={[typography.bodyStrong, { color: theme.text }]}>{n.title}</Text>
+                    <Text style={[typography.caption, { color: theme.textSecondary }]}>{n.body}</Text>
+                  </Card>
+                ))
+              )}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
 
+function SheetAction({
+  icon,
+  label,
+  destructive,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  destructive?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable onPress={onPress} style={[styles.sheetRow, { borderTopColor: theme.border }]}>
+      <Ionicons name={icon} size={19} color={destructive ? theme.error : theme.text} />
+      <Text style={[typography.bodyStrong, { color: destructive ? theme.error : theme.text }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
-  rowCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  chatIcon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  container: { gap: spacing.md, paddingBottom: 108 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  iconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  miniDot: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#E7795D',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  miniDotText: { color: '#FFFFFF', fontSize: 10, fontFamily: fontFamilies.bodyBold },
+  composeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radius.full,
+  },
+  composeText: { fontFamily: fontFamilies.bodySemi, fontSize: 13.5 },
+  tabBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: radius.full,
+    gap: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.full,
+  },
+  tabLabel: { fontFamily: fontFamilies.headingSemi, fontSize: 14 },
+  unreadPill: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadPillText: { color: '#FFFFFF', fontSize: 11, fontFamily: fontFamilies.bodyBold },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchBox: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: radius.full,
+    paddingHorizontal: 14,
+    minHeight: 42,
+  },
+  searchInput: { flex: 1, ...typography.body, paddingVertical: 6 },
+  convRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  groupCover: { width: 52, height: 52, borderRadius: radius.md },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.lg,
+  },
+  actionSheet: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: radius.xl,
+    padding: spacing.xl,
+    gap: spacing.xs,
+    ...shadows.elevated,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+  },
 });

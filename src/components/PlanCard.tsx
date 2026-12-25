@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Avatar, Badge, Card } from './ui';
 import { formatMinorCurrency } from '../lib/expenseEngine';
+import { getPlanImageSource } from '../lib/imageSource';
 import { useTheme } from '../store/themeStore';
 import { CATEGORY_STYLE, radius, spacing, typography } from '../theme/tokens';
 import type { PlanSearchRow } from '../types/database';
@@ -47,22 +48,11 @@ export function PlanCard({
             },
           ]}
         >
-          {plan.cover_image_url ? (
-            <Image
-              source={{ uri: plan.cover_image_url }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-            />
-          ) : (
-            <View style={styles.bannerPlaceholder}>
-              <Ionicons
-                name={catVisual.icon as any}
-                size={variant === 'featured' ? 54 : 42}
-                color={theme.mode === 'dark' ? theme.primary : catVisual.fg}
-                style={{ opacity: 0.24 }}
-              />
-            </View>
-          )}
+          <Image
+            source={getPlanImageSource(plan)}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' }}
+            resizeMode="cover"
+          />
 
           {/* Floating Date Stamp */}
           <View style={[styles.dateBadge, { backgroundColor: 'rgba(9,12,11,0.78)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }]}>

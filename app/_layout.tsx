@@ -3,6 +3,12 @@ import { View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  PlayfairDisplay_500Medium,
+  PlayfairDisplay_600SemiBold,
+  PlayfairDisplay_700Bold,
+} from '@expo-google-fonts/playfair-display';
 import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
@@ -26,6 +32,7 @@ import { registerPushDevice } from '../src/services/notificationService';
 import { useAuthStore } from '../src/store/authStore';
 import { useDemoStore } from '../src/store/demoStore';
 import { useModeStore } from '../src/store/modeStore';
+import { useOutseeStore } from '../src/store/outseeStore';
 import { useTheme, useThemeStore } from '../src/store/themeStore';
 
 const queryClient = new QueryClient({
@@ -97,7 +104,13 @@ function ThemedStack() {
   const hydrateMode = useModeStore((s) => s.hydrate);
   const demoHydrated = useDemoStore((s) => s.hydrated);
   const hydrateDemo = useDemoStore((s) => s.hydrate);
-  const [fontsLoaded] = useFonts({
+  const outseeHydrated = useOutseeStore((s) => s.hydrated);
+  const hydrateOutsee = useOutseeStore((s) => s.hydrate);
+  const [fontsLoaded, fontError] = useFonts({
+    ...Ionicons.font,
+    PlayfairDisplay_500Medium,
+    PlayfairDisplay_600SemiBold,
+    PlayfairDisplay_700Bold,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
@@ -111,54 +124,60 @@ function ThemedStack() {
     hydrate();
     hydrateMode();
     hydrateDemo();
-  }, [hydrate, hydrateMode, hydrateDemo]);
+    hydrateOutsee();
+  }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee]);
 
-  if (!hydrated || !modeHydrated || !demoHydrated || !fontsLoaded) return null;
+  if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || (!fontsLoaded && !fontError)) {
+    return null;
+  }
 
   return (
     <View key={theme.mode} style={{ flex: 1, backgroundColor: theme.background }}>
       <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
       <AppShell>
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: theme.surface },
-          headerTintColor: theme.text,
-          headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontWeight: '700' },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: theme.background },
-          headerLeft: ({ tintColor }) => <BackButton tintColor={String(tintColor ?? theme.text)} />,
-        }}
-      >
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-        <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-        <Stack.Screen name="auth/reset-password" options={{ title: 'Reset Password' }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(date)" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
-        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-        <Stack.Screen name="date-onboarding" options={{ title: 'Set up Date mode' }} />
-        <Stack.Screen name="date/chat/[matchId]" options={{ title: 'Date Chat' }} />
-        <Stack.Screen name="events/[id]" options={{ title: 'Event Details' }} />
-        <Stack.Screen name="saved" options={{ title: 'Saved' }} />
-        <Stack.Screen name="search" options={{ title: 'Search' }} />
-        <Stack.Screen name="people" options={{ title: 'Discover People' }} />
-        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-        <Stack.Screen name="plans/[id]" options={{ title: 'Plan Details' }} />
-        <Stack.Screen name="plans/[id]/interested" options={{ title: 'Requests & Group Builder' }} />
-        <Stack.Screen name="plans/[id]/chat" options={{ title: 'Group Chat' }} />
-        <Stack.Screen name="plans/[id]/polls" options={{ title: 'Group Polls' }} />
-        <Stack.Screen name="plans/[id]/expenses" options={{ title: 'Expenses & Split' }} />
-        <Stack.Screen name="plans/[id]/manage" options={{ title: 'Manage Plan' }} />
-        <Stack.Screen name="plans/[id]/edit" options={{ title: 'Edit Plan' }} />
-        <Stack.Screen name="profile/[id]" options={{ title: 'Profile' }} />
-        <Stack.Screen name="profile/edit" options={{ title: 'Edit Profile' }} />
-        <Stack.Screen name="friends" options={{ title: 'Friends & Companions' }} />
-        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-        <Stack.Screen name="safety" options={{ title: 'Safety Centre' }} />
-        <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
-        <Stack.Screen name="admin/index" options={{ title: 'Admin Console' }} />
-      </Stack>
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: theme.background },
+            headerTintColor: theme.text,
+            headerTitleStyle: { fontFamily: 'PlusJakartaSans_700Bold', fontWeight: '700' },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: theme.background },
+            headerLeft: ({ tintColor }) => <BackButton tintColor={String(tintColor ?? theme.text)} />,
+          }}
+        >
+          <Stack.Screen name="index" options={{ headerShown: false }} />
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+          <Stack.Screen name="auth/reset-password" options={{ title: 'Reset Password' }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="(date)" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
+          <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+          <Stack.Screen name="date-onboarding" options={{ title: 'Welcome to Date mode', headerShown: false }} />
+          <Stack.Screen name="date/chat/[matchId]" options={{ title: 'Date Chat' }} />
+          <Stack.Screen name="events/[id]" options={{ title: 'Event Details' }} />
+          <Stack.Screen name="saved" options={{ title: 'Interested & Saved' }} />
+          <Stack.Screen name="search" options={{ title: 'Search' }} />
+          <Stack.Screen name="people" options={{ title: 'Discover People' }} />
+          <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+          <Stack.Screen name="plans/[id]" options={{ title: 'Plan Details', headerShown: false }} />
+          <Stack.Screen name="plans/[id]/interested" options={{ title: 'Requests & Group Builder' }} />
+          <Stack.Screen name="plans/[id]/chat" options={{ title: 'Group Chat', headerShown: false }} />
+          <Stack.Screen name="messages/new" options={{ title: 'New Message', headerShown: false }} />
+          <Stack.Screen name="messages/[id]" options={{ title: 'Direct Message', headerShown: false }} />
+          <Stack.Screen name="plans/[id]/polls" options={{ title: 'Group Polls' }} />
+          <Stack.Screen name="plans/[id]/expenses" options={{ title: 'Expenses & Split' }} />
+          <Stack.Screen name="plans/[id]/manage" options={{ title: 'Manage Plan', headerShown: false }} />
+          <Stack.Screen name="plans/[id]/edit" options={{ title: 'Edit Plan' }} />
+          <Stack.Screen name="profile/[id]" options={{ title: 'Profile' }} />
+          <Stack.Screen name="profile/edit" options={{ title: 'Edit Profile', headerShown: false }} />
+          <Stack.Screen name="profile/preview" options={{ title: 'Profile Preview', headerShown: false }} />
+          <Stack.Screen name="friends" options={{ title: 'Friends & Companions' }} />
+          <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="safety" options={{ title: 'Safety Centre' }} />
+          <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
+          <Stack.Screen name="admin/index" options={{ title: 'Admin Console' }} />
+        </Stack>
       </AppShell>
       <ModeSwitcherModal />
     </View>

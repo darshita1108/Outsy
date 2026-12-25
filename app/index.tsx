@@ -2,26 +2,35 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { useAuthStore } from '../src/store/authStore';
-import { colors } from '../src/theme/tokens';
+import { useOutseeStore } from '../src/store/outseeStore';
 
 export default function Index() {
   const { initialized, session, profile } = useAuthStore();
+  const { hydrated, onboardingCompleted, previewGuestActive, selectedMode } = useOutseeStore();
 
-  if (!initialized) {
+  if (!initialized || !hydrated) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF6F1' }}>
+        <ActivityIndicator size="large" color="#242120" />
       </View>
     );
   }
 
-  if (!session) {
-    return <Redirect href="/(auth)/login" />;
+  // Returning authenticated user who completed onboarding
+  if (session && (profile?.onboarding_completed || onboardingCompleted)) {
+    return <Redirect href={selectedMode === 'date' ? '/(date)/discover' : '/(tabs)/explore'} />;
   }
 
-  if (profile && !profile.onboarding_completed) {
+  // Authenticated new user still needs onboarding
+  if (session && profile && !profile.onboarding_completed && !onboardingCompleted) {
     return <Redirect href="/onboarding" />;
   }
 
-  return <Redirect href="/(tabs)/explore" />;
+  // Guest/preview user who already completed onboarding — never repeat onboarding!
+  if (onboardingCompleted && previewGuestActive) {
+    return <Redirect href={selectedMode === 'date' ? '/(date)/discover' : '/(tabs)/explore'} />;
+  }
+
+  // First-time user → Welcome Screen
+  return <Redirect href="/(auth)/welcome" />;
 }

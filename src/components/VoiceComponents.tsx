@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   RecordingPresets,
   setAudioModeAsync,
@@ -17,6 +17,17 @@ import {
 import { useTheme } from '../store/themeStore';
 import { radius, spacing, typography } from '../theme/tokens';
 
+export interface VoiceRecordResult {
+  uri: string;
+  durationMs: number;
+  waveform: number[];
+}
+
+export interface VoiceRecorderHandle {
+  stopAndCapture: () => Promise<VoiceRecordResult | null>;
+  isRecording: () => boolean;
+}
+
 function WaveformBars({
   levels,
   progress = 0,
@@ -28,12 +39,12 @@ function WaveformBars({
   color: string;
   inactiveColor: string;
 }) {
-  const bars = levels.length > 0 ? levels.slice(0, 24) : Array.from({ length: 18 }, () => 0.3);
+  const bars = levels.length > 0 ? levels.slice(-22) : Array.from({ length: 18 }, () => 0.3);
   return (
     <View style={styles.waveRow}>
       {bars.map((lvl, idx) => {
         const ratio = idx / Math.max(1, bars.length - 1);
-        const h = Math.max(5, Math.min(24, Math.round(lvl * 24)));
+        const h = Math.max(4, Math.min(20, Math.round(lvl * 20)));
         return (
           <View
             key={idx}
@@ -56,7 +67,7 @@ export function VoicePlayer({
   localUri,
   durationMs,
   waveform = [],
-  label = 'Voice intro',
+  label = 'Voice note',
   onDelete,
 }: {
   bucket?: 'voice-profiles' | 'voice-notes' | 'chat-media';
@@ -123,16 +134,18 @@ export function VoicePlayer({
     <View style={[styles.playerCard, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
       <Pressable
         onPress={togglePlay}
+        accessibilityRole="button"
+        accessibilityLabel={playing ? 'Pause voice note' : 'Play voice note'}
         style={[styles.playBtn, { backgroundColor: theme.primaryInk }]}
       >
         <Ionicons
           name={playing ? 'pause' : 'play'}
-          size={16}
+          size={15}
           color={theme.primaryInkText}
         />
       </Pressable>
-      <View style={{ flex: 1, gap: 4 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={[typography.micro, { color: theme.textSecondary }]}>{label}</Text>
           <Text style={[typography.micro, { color: theme.textMuted }]}>{formatDurationMs(durationMs)}</Text>
         </View>
@@ -145,66 +158,173 @@ export function VoicePlayer({
         {error ? <Text style={[typography.micro, { color: theme.error }]}>{error}</Text> : null}
       </View>
       {onDelete ? (
-        <Pressable onPress={onDelete} hitSlop={8}>
-          <Ionicons name="trash-outline" size={18} color={theme.textMuted} />
+        <Pressable
+          onPress={onDelete}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Remove voice note"
+          style={styles.deleteBtn}
+        >
+          <Ionicons name="trash-outline" size={17} color={theme.textMuted} />
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-export function VoiceRecorder({
-  maxDurationMs = 30000,
-  onRecorded,
-  label = 'Record optional voice note (up to 30s)',
-}: {
-  maxDurationMs?: number;
-  onRecorded: (result: { uri: string; durationMs: number; waveform: number[] }) => void;
-  label?: string;
-}) {
+export const VoiceRecorder = React.forwardRef<
+  VoiceRecorderHandle,
+  {
+    maxDurationMs?: number;
+    onRecorded: (result: VoiceRecordResult) => void;
+    onRecordingChange?: (recording: boolean) => void;
+    label?: string;
+  }
+>(function VoiceRecorder(
+  {
+    maxDurationMs = 30000,
+    onRecorded,
+    onRecordingChange,
+    label = 'Add a voice note',
+  },
+  ref
+) {
   const theme = useTheme();
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
     isMeteringEnabled: true,
   });
-  const recState = useAudioRecorderState(recorder, 250);
+  const recState = useAudioRecorderState(recorder, 200);
+
+  // Source of truth is strictly local state — never gets stuck waiting on expo-audio's
+  // native state hook after the user taps Stop.
+  const [isRecording, setIsRecording] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const isRecordingRef = useRef(false);
+  const startedAtRef = useRef<number | null>(null);
+  const levelsRef = useRef<number[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stoppingRef = useRef(false);
+
+  const clearTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const setRecordingFlag = (next: boolean) => {
+    isRecordingRef.current = next;
+    setIsRecording(next);
+    onRecordingChange?.(next);
+  };
 
   useEffect(() => {
-    if (!recState.isRecording) return;
-    const rawMeter = typeof recState.metering === 'number' ? recState.metering : -28;
-    const normalized = Math.max(0.15, Math.min(1, (rawMeter + 60) / 60));
-    setLevels((prev) => [...prev.slice(-23), normalized]);
-    if (recState.durationMillis >= maxDurationMs) {
-      stopRecording();
+    return () => {
+      clearTimer();
+      isRecordingRef.current = false;
+    };
+  }, []);
+
+  // Update waveform bars while actively recording
+  useEffect(() => {
+    if (!isRecording) return;
+    const rawMeter = typeof recState.metering === 'number' ? recState.metering : -24;
+    const normalized = Math.max(0.2, Math.min(1, (rawMeter + 58) / 56));
+    const next = [...levelsRef.current.slice(-21), normalized];
+    levelsRef.current = next;
+    setLevels(next);
+
+    if (elapsedMs >= maxDurationMs && !stoppingRef.current) {
+      void stopAndCapture();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recState.isRecording, recState.durationMillis, recState.metering, maxDurationMs]);
+  }, [isRecording, elapsedMs, recState.metering, maxDurationMs]);
 
-  const stopRecording = async () => {
+  const stopAndCapture = async (): Promise<VoiceRecordResult | null> => {
+    if (stoppingRef.current || !isRecordingRef.current) return null;
+    stoppingRef.current = true;
+
+    const capturedMs = Math.max(
+      1000,
+      startedAtRef.current ? Date.now() - startedAtRef.current : elapsedMs
+    );
+    const capturedWave =
+      levelsRef.current.length >= 4
+        ? levelsRef.current.slice(-22)
+        : [0.3, 0.55, 0.4, 0.72, 0.5, 0.78, 0.44, 0.35];
+
+    // Immediately transition UI out of recording state so controls feel instantaneous
+    clearTimer();
+    startedAtRef.current = null;
+    levelsRef.current = [];
+    setLevels([]);
+    setElapsedMs(0);
+    setRecordingFlag(false);
+    setBusy(false);
+
     try {
-      const capturedMs = Math.max(1000, recState.durationMillis);
       await recorder.stop();
-      const uri = recorder.uri;
-      if (uri) {
-        onRecorded({
-          uri,
-          durationMs: capturedMs,
-          waveform: levels.length ? levels.slice(-24) : [0.3, 0.6, 0.4, 0.7, 0.5, 0.3],
-        });
+      let uri: string | null = recorder.uri ?? null;
+      if (!uri && typeof (recorder as any).getStatus === 'function') {
+        try {
+          const st = (recorder as any).getStatus();
+          if (st?.url) uri = st.url;
+        } catch {
+          // Ignore
+        }
       }
-      setLevels([]);
+      if (!uri) {
+        setError('Could not save audio. Please try again.');
+        return null;
+      }
+      const result: VoiceRecordResult = {
+        uri,
+        durationMs: capturedMs,
+        waveform: capturedWave,
+      };
+      onRecorded(result);
+      return result;
     } catch {
-      setError('Failed to save recording. Please try again.');
+      setError('Could not save audio. Please try again.');
+      return null;
+    } finally {
+      stoppingRef.current = false;
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    stopAndCapture,
+    isRecording: () => isRecordingRef.current,
+  }));
+
+  const cancelRecording = async () => {
+    clearTimer();
+    startedAtRef.current = null;
+    levelsRef.current = [];
+    setLevels([]);
+    setElapsedMs(0);
+    setError(null);
+    setRecordingFlag(false);
+    try {
+      await recorder.stop();
+    } catch {
+      // Ignore if already stopped
     }
   };
 
   const startRecording = async () => {
+    if (busy || isRecordingRef.current) return;
     setError(null);
+    setBusy(true);
     const ok = await requestMicPermission();
     if (!ok) {
-      setError('Microphone permission is required to record voice notes.');
+      setBusy(false);
+      setError('Allow microphone access to record a voice note.');
       return;
     }
     try {
@@ -214,62 +334,119 @@ export function VoiceRecorder({
       });
       await recorder.prepareToRecordAsync();
       recorder.record();
-      setLevels([]);
+      startedAtRef.current = Date.now();
+      levelsRef.current = [0.28, 0.42, 0.35];
+      setLevels(levelsRef.current);
+      setElapsedMs(0);
+      setRecordingFlag(true);
+      clearTimer();
+      timerRef.current = setInterval(() => {
+        if (startedAtRef.current) {
+          setElapsedMs(Date.now() - startedAtRef.current);
+        }
+      }, 200);
     } catch {
-      setError('Microphone recording is unavailable on this device or browser.');
+      setRecordingFlag(false);
+      clearTimer();
+      setError(
+        Platform.OS === 'web'
+          ? 'Microphone recording isn’t available in this browser.'
+          : 'Could not start recording. Please try again.'
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
-  return (
-    <View style={[styles.recorderBox, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-      <Pressable
-        onPress={recState.isRecording ? stopRecording : startRecording}
-        style={[
-          styles.recBtn,
-          { backgroundColor: recState.isRecording ? theme.error : theme.primary },
-        ]}
-      >
-        <Ionicons
-          name={recState.isRecording ? 'stop' : 'mic'}
-          size={18}
-          color={recState.isRecording ? '#FFFFFF' : theme.primaryText}
-        />
-      </Pressable>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={[typography.captionStrong, { color: theme.text }]}>
-          {recState.isRecording ? `Recording · ${formatDurationMs(recState.durationMillis)}` : label}
-        </Text>
-        {recState.isRecording ? (
+  if (isRecording) {
+    return (
+      <View style={[styles.recorderActive, { backgroundColor: '#F6E6E3', borderColor: '#E5BFC0' }]}>
+        <Pressable
+          onPress={cancelRecording}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Discard recording"
+          style={styles.discardCircle}
+        >
+          <Ionicons name="trash-outline" size={16} color="#544E4B" />
+        </Pressable>
+
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={styles.liveDot} />
+            <Text style={[typography.micro, { color: '#242120' }]}>
+              {formatDurationMs(elapsedMs)}
+            </Text>
+          </View>
           <WaveformBars
             levels={levels}
             progress={1}
-            color={theme.error}
-            inactiveColor={theme.borderStrong}
+            color="#B5423E"
+            inactiveColor="#DEC0BE"
           />
-        ) : (
-          <Text style={[typography.micro, { color: theme.textMuted }]}>
-            Optional · Tap mic to start
-          </Text>
-        )}
-        {error ? <Text style={[typography.micro, { color: theme.error }]}>{error}</Text> : null}
+        </View>
+
+        <Pressable
+          onPress={() => void stopAndCapture()}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel="Finish recording"
+          style={({ pressed }) => [styles.doneCircle, { opacity: pressed ? 0.82 : 1 }]}
+        >
+          <Ionicons name="checkmark" size={18} color="#FAF6F1" />
+        </Pressable>
       </View>
-    </View>
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={startRecording}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.recorderIdle,
+        {
+          backgroundColor: theme.surfaceMuted,
+          borderColor: theme.border,
+          opacity: pressed || busy ? 0.82 : 1,
+        },
+      ]}
+    >
+      <View style={[styles.micCircle, { backgroundColor: theme.primary }]}>
+        <Ionicons name="mic-outline" size={18} color={theme.primaryText} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[typography.captionStrong, { color: theme.text }]}>{label}</Text>
+        <Text style={[typography.micro, { color: theme.textMuted }]}>Optional · Up to 30s</Text>
+      </View>
+      {error ? <Text style={[typography.micro, { color: theme.error }]}>{error}</Text> : null}
+    </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   playerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.full,
     borderWidth: 1,
   },
   playBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -277,20 +454,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    height: 24,
+    height: 20,
   },
-  recorderBox: {
+  recorderIdle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.full,
     borderWidth: 1,
   },
-  recBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  micCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recorderActive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  discardCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#B5423E',
+  },
+  doneCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#242120',
     alignItems: 'center',
     justifyContent: 'center',
   },

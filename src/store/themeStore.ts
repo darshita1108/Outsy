@@ -5,16 +5,16 @@ import { applyPalette, darkPalette, lightPalette, type ThemePalette } from '../t
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
-const STORAGE_KEY = 'outsy.theme.v4';
+const STORAGE_KEY = 'outsee.theme.v5';
 
 const resolve = (preference: ThemeMode): ThemePalette => {
   const mode =
     preference === 'system'
-      ? Appearance.getColorScheme() === 'light'
-        ? 'light'
-        : 'dark'
+      ? Appearance.getColorScheme() === 'dark'
+        ? 'dark'
+        : 'light'
       : preference;
-  return mode === 'light' ? lightPalette : darkPalette;
+  return mode === 'dark' ? darkPalette : lightPalette;
 };
 
 interface ThemeState {
@@ -25,12 +25,12 @@ interface ThemeState {
   hydrate: () => Promise<void>;
 }
 
-// Default to Obsidian + Glacial Mint Sage dark aesthetic
-applyPalette(darkPalette);
+// Default to OUTSY Warm Ivory Editorial light aesthetic
+applyPalette(lightPalette);
 
 export const useThemeStore = create<ThemeState>((set) => ({
-  preference: 'dark',
-  palette: darkPalette,
+  preference: 'light',
+  palette: lightPalette,
   hydrated: false,
   setPreference: (preference) => {
     const palette = resolve(preference);

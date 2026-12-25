@@ -1,23 +1,26 @@
-// OUTSY Design System Tokens — Obsidian + Glacial Mint Sage Editorial
-// Inspired by premium dark social planning aesthetics:
-// Obsidian #090C0B · Forest Charcoal #131715 · Deep Moss #1B201E
-// Glacial Mint #D4ECE2 · Ambient Teal #62C8C2 · Soft Rose (Date) #F2A8BE
+// OUTSY Design System Tokens — Warm Editorial Social Discovery
+// Warm Ivory #FAF6F1 · Soft Cream #F3EAE2 · Blush #EEDBD7 · Muted Rose #D8A9A7
+// Deep Charcoal #242120 · Warm Grey #817A76 · Soft Sage #DCE6D9 · Accent Coral #E7795D
 
 export interface ThemePalette {
   mode: 'light' | 'dark';
-  primary: string;          // Glacial Mint (#D4ECE2) in dark / Obsidian (#0B0E0D) in light
+  primary: string;          // Deep Charcoal in light / Warm Ivory in dark
   primaryText: string;      // Text on primary
   primaryInk: string;       // Primary button fill
   primaryInkText: string;   // Primary button text
   darkSurface: string;      // Deep editorial contrast surface
   darkSurfaceText: string;  // Text on dark surface
-  lilac: string;            // Ambient indigo-lilac highlight
-  lime: string;             // Soft mint-sage highlight (kept alias for compatibility)
-  bubblegum: string;        // Date-mode soft rose accent
-  secondary: string;        // Subtle elevated surface
+  lilac: string;            // Muted plum-lavender accent (used sparingly, e.g. Undo)
+  lime: string;             // Soft Sage alias (kept for compatibility)
+  bubblegum: string;        // Blush/Muted Rose for Date mode
+  coral: string;            // Accent Coral #E7795D (sparing highlights)
+  blush: string;            // Blush #EEDBD7
+  mutedRose: string;        // Muted Rose #D8A9A7
+  sage: string;             // Soft Sage #DCE6D9
+  secondary: string;        // Soft Cream surface
   secondaryBorder: string;
-  accent: string;           // Glacial teal secondary accent
-  accentSoft: string;       // Soft tinted highlight surface
+  accent: string;           // Accent Coral / Muted sage highlight
+  accentSoft: string;       // Soft Sage tint
   background: string;       // App canvas
   surface: string;          // Card surface
   surfaceMuted: string;     // Recessed pill / input surface
@@ -41,88 +44,99 @@ export interface ThemePalette {
   black: string;
 }
 
-export const darkPalette: ThemePalette = {
-  mode: 'dark',
-  primary: '#D4ECE2',
-  primaryText: '#090C0B',
-  primaryInk: '#D4ECE2',
-  primaryInkText: '#090C0B',
-  darkSurface: '#050706',
-  darkSurfaceText: '#F4F7F5',
-  lilac: '#A9B0F5',
-  lime: '#D4ECE2',
-  bubblegum: '#F2A8BE',
-  secondary: '#171C1A',
-  secondaryBorder: 'rgba(255, 255, 255, 0.10)',
-  accent: '#62C8C2',
-  accentSoft: 'rgba(212, 236, 226, 0.12)',
-  background: '#090C0B',
-  surface: '#131715',
-  surfaceMuted: '#1B211E',
-  text: '#F4F7F5',
-  textSecondary: '#BAC4BF',
-  textMuted: '#7F8C86',
-  border: 'rgba(255, 255, 255, 0.08)',
-  borderStrong: 'rgba(255, 255, 255, 0.16)',
-  success: '#6EE7B7',
-  successSoft: 'rgba(110, 231, 183, 0.12)',
-  warning: '#F2C572',
-  warningSoft: 'rgba(242, 197, 114, 0.12)',
-  error: '#F47A82',
-  errorSoft: 'rgba(244, 122, 130, 0.14)',
-  info: '#62C8C2',
-  infoSoft: 'rgba(98, 200, 194, 0.12)',
-  overlay: 'rgba(3, 5, 4, 0.78)',
-  glass: 'rgba(18, 23, 21, 0.88)',
-  glassBorder: 'rgba(255, 255, 255, 0.12)',
+export const lightPalette: ThemePalette = {
+  mode: 'light',
+  primary: '#242120',
+  primaryText: '#FAF6F1',
+  primaryInk: '#242120',
+  primaryInkText: '#FAF6F1',
+  darkSurface: '#242120',
+  darkSurfaceText: '#FAF6F1',
+  lilac: '#7E6BB8',
+  lime: '#DCE6D9',
+  bubblegum: '#EEDBD7',
+  coral: '#E7795D',
+  blush: '#EEDBD7',
+  mutedRose: '#D8A9A7',
+  sage: '#DCE6D9',
+  secondary: '#F3EAE2',
+  secondaryBorder: '#E4D8CD',
+  accent: '#E7795D',
+  accentSoft: '#DCE6D9',
+  background: '#FAF6F1',
+  surface: '#FFFFFF',
+  surfaceMuted: '#F3EAE2',
+  text: '#242120',
+  textSecondary: '#544E4B',
+  textMuted: '#817A76',
+  border: '#EBE1D8',
+  borderStrong: '#D9CCC0',
+  success: '#2E6A47',
+  successSoft: '#DCE6D9',
+  warning: '#9A631A',
+  warningSoft: '#F8ECD7',
+  error: '#B5423E',
+  errorSoft: '#F6E1DF',
+  info: '#4E6070',
+  infoSoft: '#E6ECEF',
+  overlay: 'rgba(36, 33, 32, 0.52)',
+  glass: 'rgba(250, 246, 241, 0.96)',
+  glassBorder: 'rgba(36, 33, 32, 0.08)',
   white: '#FFFFFF',
   black: '#000000',
 };
 
-export const lightPalette: ThemePalette = {
-  mode: 'light',
-  primary: '#0B0E0D',
-  primaryText: '#F4F7F5',
-  primaryInk: '#0B0E0D',
-  primaryInkText: '#FFFFFF',
-  darkSurface: '#0B0E0D',
-  darkSurfaceText: '#F4F7F5',
-  lilac: '#7A82D9',
-  lime: '#D4ECE2',
-  bubblegum: '#F2A8BE',
-  secondary: '#EAF0ED',
-  secondaryBorder: '#D4DDD9',
-  accent: '#1E8A84',
-  accentSoft: '#E3F2EC',
-  background: '#F3F5F4',
-  surface: '#FFFFFF',
-  surfaceMuted: '#EBEEEC',
-  text: '#0B0E0D',
-  textSecondary: '#444F4A',
-  textMuted: '#6D7A74',
-  border: '#DFE5E2',
-  borderStrong: '#C5CFCB',
-  success: '#147A53',
-  successSoft: '#E2F4EC',
-  warning: '#995E08',
-  warningSoft: '#FBF0DC',
-  error: '#C83447',
-  errorSoft: '#FDE8EC',
-  info: '#1B6F8A',
-  infoSoft: '#E1F2F7',
-  overlay: 'rgba(11, 14, 13, 0.56)',
-  glass: 'rgba(255, 255, 255, 0.90)',
-  glassBorder: 'rgba(11, 14, 13, 0.10)',
+export const darkPalette: ThemePalette = {
+  mode: 'dark',
+  primary: '#FAF6F1',
+  primaryText: '#242120',
+  primaryInk: '#FAF6F1',
+  primaryInkText: '#242120',
+  darkSurface: '#151312',
+  darkSurfaceText: '#FAF6F1',
+  lilac: '#B6A8E6',
+  lime: '#DCE6D9',
+  bubblegum: '#EEDBD7',
+  coral: '#E7795D',
+  blush: '#3A2C2A',
+  mutedRose: '#D8A9A7',
+  sage: '#28362B',
+  secondary: '#2B2725',
+  secondaryBorder: 'rgba(250, 246, 241, 0.12)',
+  accent: '#E7795D',
+  accentSoft: 'rgba(220, 230, 217, 0.14)',
+  background: '#181615',
+  surface: '#221F1D',
+  surfaceMuted: '#2C2826',
+  text: '#FAF6F1',
+  textSecondary: '#D2C9C2',
+  textMuted: '#9A928C',
+  border: 'rgba(250, 246, 241, 0.09)',
+  borderStrong: 'rgba(250, 246, 241, 0.18)',
+  success: '#88C49E',
+  successSoft: 'rgba(136, 196, 158, 0.16)',
+  warning: '#E5BE7A',
+  warningSoft: 'rgba(229, 190, 122, 0.15)',
+  error: '#E78B84',
+  errorSoft: 'rgba(231, 139, 132, 0.16)',
+  info: '#9EB3C4',
+  infoSoft: 'rgba(158, 179, 196, 0.14)',
+  overlay: 'rgba(10, 8, 8, 0.72)',
+  glass: 'rgba(34, 31, 29, 0.94)',
+  glassBorder: 'rgba(250, 246, 241, 0.12)',
   white: '#FFFFFF',
   black: '#000000',
 };
 
 export const gradients = {
-  brand: ['#D4ECE2', '#62C8C2'] as const,
-  brandSoft: ['rgba(212,236,226,0.14)', 'rgba(98,200,194,0.08)'] as const,
+  brand: ['#242120', '#4A433F'] as const,
+  brandSoft: ['#F3EAE2', '#EEDBD7'] as const,
 };
 
 export const fontFamilies = {
+  serifBold: 'PlayfairDisplay_700Bold',
+  serifSemi: 'PlayfairDisplay_600SemiBold',
+  serif: 'PlayfairDisplay_500Medium',
   headingBold: 'PlusJakartaSans_800ExtraBold',
   headingSemi: 'PlusJakartaSans_700Bold',
   headingMed: 'PlusJakartaSans_600SemiBold',
@@ -135,7 +149,7 @@ export const fontFamilies = {
 /**
  * Live palette mutated in place by `applyPalette` so themedStyles stay reactive.
  */
-export const colors: ThemePalette = { ...darkPalette };
+export const colors: ThemePalette = { ...lightPalette };
 
 let themeVersion = 0;
 export const getThemeVersion = () => themeVersion;
@@ -161,25 +175,25 @@ export const radius = {
 
 export const typography = {
   display: {
-    fontFamily: fontFamilies.headingBold,
-    fontSize: 36,
-    fontWeight: '800' as const,
-    letterSpacing: -1.1,
-    lineHeight: 41,
+    fontFamily: fontFamilies.serifBold,
+    fontSize: 38,
+    fontWeight: '700' as const,
+    letterSpacing: -0.9,
+    lineHeight: 44,
   },
   hero: {
-    fontFamily: fontFamilies.headingBold,
-    fontSize: 28,
-    fontWeight: '800' as const,
-    letterSpacing: -0.7,
-    lineHeight: 34,
+    fontFamily: fontFamilies.serifBold,
+    fontSize: 30,
+    fontWeight: '700' as const,
+    letterSpacing: -0.55,
+    lineHeight: 36,
   },
   h1: {
-    fontFamily: fontFamilies.headingSemi,
-    fontSize: 23,
-    fontWeight: '700' as const,
-    letterSpacing: -0.45,
-    lineHeight: 29,
+    fontFamily: fontFamilies.serifSemi,
+    fontSize: 24,
+    fontWeight: '600' as const,
+    letterSpacing: -0.3,
+    lineHeight: 30,
   },
   h2: {
     fontFamily: fontFamilies.headingSemi,
@@ -229,86 +243,88 @@ export const typography = {
     fontFamily: fontFamilies.bodyBold,
     fontSize: 11,
     fontWeight: '700' as const,
-    letterSpacing: 0.45,
+    letterSpacing: 0.35,
     lineHeight: 14,
   },
 } as const;
 
 export const shadows = {
   card: {
-    shadowColor: '#000000',
+    shadowColor: '#242120',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.24,
-    shadowRadius: 18,
-    elevation: 4,
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
   },
   elevated: {
-    shadowColor: '#000000',
+    shadowColor: '#242120',
     shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.42,
-    shadowRadius: 30,
-    elevation: 10,
+    shadowOpacity: 0.12,
+    shadowRadius: 28,
+    elevation: 8,
   },
 } as const;
 
 export const LAUNCH_LOCALITIES: Record<string, string[]> = {
+  Pune: ['Koregaon Park', 'Kalyani Nagar', 'Viman Nagar', 'Baner', 'Hinjawadi', 'Wakad'],
   Hyderabad: ['Gachibowli', 'Madhapur', 'Hitech City', 'Kondapur', 'Jubilee Hills', 'Banjara Hills'],
-  Pune: ['Kalyani Nagar', 'Viman Nagar', 'Koregaon Park', 'Baner', 'Hinjawadi', 'Wakad'],
+  Bengaluru: ['Indiranagar', 'Koramangala', 'HSR Layout', 'JP Nagar', 'Whitefield', 'MG Road'],
+  Mumbai: ['Bandra', 'Lower Parel', 'Colaba', 'Andheri West', 'Powai', 'Juhu'],
 };
 
 type CategoryStyle = { bg: string; icon: string; fg: string };
 
-const DARK_CATEGORY_STYLE: Record<string, CategoryStyle> = {
-  movies: { bg: '#1B1D2E', icon: 'film-outline', fg: '#B8C0FF' },
-  cafes: { bg: '#221C16', icon: 'cafe-outline', fg: '#E6BF93' },
-  dining: { bg: '#241819', icon: 'restaurant-outline', fg: '#F2A3A0' },
-  concerts: { bg: '#231722', icon: 'musical-notes-outline', fg: '#F2A8BE' },
-  music: { bg: '#1A1C2A', icon: 'headset-outline', fg: '#A9B0F5' },
-  shopping: { bg: '#151F24', icon: 'bag-outline', fg: '#7DD3D8' },
-  sports: { bg: '#15221C', icon: 'trophy-outline', fg: '#86E3B8' },
-  badminton: { bg: '#14211E', icon: 'tennisball-outline', fg: '#6EE7B7' },
-  cricket: { bg: '#18221A', icon: 'baseball-outline', fg: '#A8E6B0' },
-  football: { bg: '#14211A', icon: 'football-outline', fg: '#7DE0A4' },
-  gym: { bg: '#1A1B27', icon: 'barbell-outline', fg: '#B4B9F2' },
-  running: { bg: '#221B17', icon: 'walk-outline', fg: '#EBB38E' },
-  cycling: { bg: '#142026', icon: 'bicycle-outline', fg: '#74CEE6' },
-  'road-trips': { bg: '#161E29', icon: 'car-outline', fg: '#9AC2F5' },
-  travel: { bg: '#161F24', icon: 'airplane-outline', fg: '#7CD1CC' },
-  hiking: { bg: '#15211A', icon: 'trail-sign-outline', fg: '#9ADBA8' },
-  gaming: { bg: '#1D1829', icon: 'game-controller-outline', fg: '#C7A6F5' },
-  workshops: { bg: '#211921', icon: 'brush-outline', fg: '#E6A8CC' },
-  parties: { bg: '#231A1D', icon: 'sparkles-outline', fg: '#F0B69C' },
-  'local-events': { bg: '#152220', icon: 'calendar-outline', fg: '#D4ECE2' },
-  bowling: { bg: '#171E26', icon: 'bowling-ball-outline', fg: '#90D0F0' },
-  other: { bg: '#1A1F1D', icon: 'compass-outline', fg: '#D4ECE2' },
-};
-
 const LIGHT_CATEGORY_STYLE: Record<string, CategoryStyle> = {
-  movies: { bg: '#ECEDF9', icon: 'film-outline', fg: '#444CA6' },
-  cafes: { bg: '#F7EFE6', icon: 'cafe-outline', fg: '#805224' },
-  dining: { bg: '#F9ECEC', icon: 'restaurant-outline', fg: '#9E3E3B' },
-  concerts: { bg: '#F8ECF1', icon: 'musical-notes-outline', fg: '#9E3860' },
-  music: { bg: '#EBEDF8', icon: 'headset-outline', fg: '#4A52A6' },
-  shopping: { bg: '#E6F3F3', icon: 'bag-outline', fg: '#1D6B6B' },
-  sports: { bg: '#E3F3EC', icon: 'trophy-outline', fg: '#156E4C' },
-  badminton: { bg: '#E2F3EE', icon: 'tennisball-outline', fg: '#126B52' },
-  cricket: { bg: '#E7F4E8', icon: 'baseball-outline', fg: '#266B2F' },
-  football: { bg: '#E3F3E9', icon: 'football-outline', fg: '#196B3A' },
-  gym: { bg: '#ECECF7', icon: 'barbell-outline', fg: '#454A9E' },
-  running: { bg: '#F9EFE8', icon: 'walk-outline', fg: '#9A542B' },
-  cycling: { bg: '#E5F2F7', icon: 'bicycle-outline', fg: '#1D637D' },
-  'road-trips': { bg: '#E8EFF8', icon: 'car-outline', fg: '#2D558F' },
-  travel: { bg: '#E5F3F2', icon: 'airplane-outline', fg: '#1A6B66' },
-  hiking: { bg: '#E6F3EA', icon: 'trail-sign-outline', fg: '#24683A' },
-  gaming: { bg: '#EFEAF8', icon: 'game-controller-outline', fg: '#5D3C9E' },
-  workshops: { bg: '#F6ECF3', icon: 'brush-outline', fg: '#8D3D70' },
-  parties: { bg: '#F8ECE8', icon: 'sparkles-outline', fg: '#9E4B32' },
-  'local-events': { bg: '#E4F2EC', icon: 'calendar-outline', fg: '#135E45' },
-  bowling: { bg: '#E6F1F8', icon: 'bowling-ball-outline', fg: '#1F5C87' },
-  other: { bg: '#EAEFED', icon: 'compass-outline', fg: '#394540' },
+  movies: { bg: '#ECEAF4', icon: 'film-outline', fg: '#4D4573' },
+  cafes: { bg: '#F3EAE2', icon: 'cafe-outline', fg: '#7A5536' },
+  dining: { bg: '#DCE6D9', icon: 'restaurant-outline', fg: '#2E5938' },
+  concerts: { bg: '#EEDBD7', icon: 'musical-notes-outline', fg: '#804140' },
+  music: { bg: '#EAE8F2', icon: 'headset-outline', fg: '#4E4670' },
+  shopping: { bg: '#F1E7DF', icon: 'bag-outline', fg: '#704B35' },
+  sports: { bg: '#E1ECE3', icon: 'trophy-outline', fg: '#2C5C3D' },
+  badminton: { bg: '#E1ECE3', icon: 'tennisball-outline', fg: '#2C5C3D' },
+  cricket: { bg: '#E3EDE2', icon: 'baseball-outline', fg: '#2E5B34' },
+  football: { bg: '#E1ECE3', icon: 'football-outline', fg: '#2C5C3D' },
+  gym: { bg: '#EBE9EE', icon: 'barbell-outline', fg: '#4D4858' },
+  running: { bg: '#F4E8E0', icon: 'walk-outline', fg: '#864B30' },
+  cycling: { bg: '#E4ECEF', icon: 'bicycle-outline', fg: '#395A6B' },
+  'road-trips': { bg: '#E6ECEF', icon: 'car-outline', fg: '#3B546B' },
+  travel: { bg: '#E3ECEA', icon: 'airplane-outline', fg: '#2F5C56' },
+  hiking: { bg: '#DCE6D9', icon: 'trail-sign-outline', fg: '#2E5938' },
+  gaming: { bg: '#ECE8F3', icon: 'game-controller-outline', fg: '#534173' },
+  workshops: { bg: '#F1E4E6', icon: 'brush-outline', fg: '#7A424E' },
+  parties: { bg: '#F3E3DE', icon: 'sparkles-outline', fg: '#914635' },
+  'local-events': { bg: '#E4ECE2', icon: 'calendar-outline', fg: '#2F5838' },
+  bowling: { bg: '#E6ECEF', icon: 'bowling-ball-outline', fg: '#355469' },
+  other: { bg: '#F3EAE2', icon: 'compass-outline', fg: '#544E4B' },
 };
 
-export const CATEGORY_STYLE: Record<string, CategoryStyle> = { ...DARK_CATEGORY_STYLE };
+const DARK_CATEGORY_STYLE: Record<string, CategoryStyle> = {
+  movies: { bg: '#2A2736', icon: 'film-outline', fg: '#CFC6EA' },
+  cafes: { bg: '#302822', icon: 'cafe-outline', fg: '#E7C8A9' },
+  dining: { bg: '#243026', icon: 'restaurant-outline', fg: '#B9D6BC' },
+  concerts: { bg: '#352627', icon: 'musical-notes-outline', fg: '#E6B8B7' },
+  music: { bg: '#282534', icon: 'headset-outline', fg: '#C7BFE6' },
+  shopping: { bg: '#2F2621', icon: 'bag-outline', fg: '#DFBFA8' },
+  sports: { bg: '#213026', icon: 'trophy-outline', fg: '#A8D4B7' },
+  badminton: { bg: '#213026', icon: 'tennisball-outline', fg: '#A8D4B7' },
+  cricket: { bg: '#223024', icon: 'baseball-outline', fg: '#B0D6B3' },
+  football: { bg: '#213026', icon: 'football-outline', fg: '#A8D4B7' },
+  gym: { bg: '#292730', icon: 'barbell-outline', fg: '#CCC7D6' },
+  running: { bg: '#322620', icon: 'walk-outline', fg: '#E6B79E' },
+  cycling: { bg: '#222D33', icon: 'bicycle-outline', fg: '#A9C9D6' },
+  'road-trips': { bg: '#222B33', icon: 'car-outline', fg: '#B2C8DB' },
+  travel: { bg: '#212E2C', icon: 'airplane-outline', fg: '#A8D1CB' },
+  hiking: { bg: '#223025', icon: 'trail-sign-outline', fg: '#B3D6B8' },
+  gaming: { bg: '#2B2536', icon: 'game-controller-outline', fg: '#CFC0E8' },
+  workshops: { bg: '#332529', icon: 'brush-outline', fg: '#E3B8C2' },
+  parties: { bg: '#362723', icon: 'sparkles-outline', fg: '#EABBA9' },
+  'local-events': { bg: '#243026', icon: 'calendar-outline', fg: '#C0DBC3' },
+  bowling: { bg: '#232C33', icon: 'bowling-ball-outline', fg: '#B0CCE0' },
+  other: { bg: '#2C2826', icon: 'compass-outline', fg: '#DDD3CC' },
+};
+
+export const CATEGORY_STYLE: Record<string, CategoryStyle> = { ...LIGHT_CATEGORY_STYLE };
 
 export function applyPalette(palette: ThemePalette) {
   if (palette.mode === colors.mode && themeVersion > 0) return;

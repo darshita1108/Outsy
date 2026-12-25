@@ -7,6 +7,8 @@ import { Button, Card, EmptyState, Input, NumberStepper, Screen, SkeletonCard } 
 import { DatePicker, TimePicker } from '../../../src/components/DateTimeField';
 import { CityPicker, LocationPicker, type VenueValue } from '../../../src/components/LocationPicker';
 import { fetchPlanDetail, updatePlan } from '../../../src/services/planService';
+import { trackEvent } from '../../../src/lib/analytics';
+import { validateReducedCapacity } from '../../../src/lib/planMath';
 import { parseAmountToMinor } from '../../../src/lib/expenseEngine';
 import {
   MAX_PLAN_LEAD_DAYS,
@@ -18,8 +20,9 @@ import {
   toLocalDateString,
   toLocalTimeString,
 } from '../../../src/lib/validation';
-import { normalizeError } from '../../../src/lib/supabase';
+import { isSupabaseConfigured, normalizeError } from '../../../src/lib/supabase';
 import { useAuthStore } from '../../../src/store/authStore';
+import { useOutseeStore } from '../../../src/store/outseeStore';
 import { useTheme } from '../../../src/store/themeStore';
 import { radius, spacing, typography } from '../../../src/theme/tokens';
 
@@ -31,13 +34,19 @@ export default function EditPlanScreen() {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
+  const outsee = useOutseeStore();
+
+  const localPlan = useMemo(
+    () => (id ? outsee.createdPlans.find((p) => p.id === id) ?? null : null),
+    [id, outsee.createdPlans]
+  );
 
   const detailQuery = useQuery({
     queryKey: ['plan-detail', id, user?.id],
     queryFn: () => fetchPlanDetail(id!, user?.id),
-    enabled: Boolean(id),
+    enabled: Boolean(id && !localPlan && isSupabaseConfigured),
   });
-  const plan = detailQuery.data?.plan;
+  const plan = localPlan ?? detailQuery.data?.plan;
 
   const [loaded, setLoaded] = useState(false);
   const [title, setTitle] = useState('');
@@ -53,6 +62,7 @@ export default function EditPlanScreen() {
   const [maxParticipants, setMaxParticipants] = useState(4);
   const [minParticipants, setMinParticipants] = useState(2);
   const [joiningRules, setJoiningRules] = useState('');
+  const [privateAddressInput, setPrivateAddressInput] = useState('');
   const [original, setOriginal] = useState<{ date: string; time: string } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -75,14 +85,15 @@ export default function EditPlanScreen() {
     setDateStr(toLocalDateString(start));
     setTimeStr(toLocalTimeString(start));
     setEndTimeStr(plan.ends_at ? toLocalTimeString(new Date(plan.ends_at)) : '');
-    setFlexibleTime(Boolean(plan.flexible_time));
+    setFlexibleTime(Boolean((plan as any).flexible_time));
     setBudget(plan.estimated_budget_minor ? String(plan.estimated_budget_minor / 100) : '0');
     setMaxParticipants(plan.max_participants);
-    setMinParticipants(Math.min(plan.min_participants ?? 2, plan.max_participants));
-    setJoiningRules(plan.joining_rules ?? '');
+    setMinParticipants(Math.min((plan as any).min_participants ?? 2, plan.max_participants));
+    setJoiningRules((plan as any).joining_rules ?? '');
+    setPrivateAddressInput(localPlan ? outsee.privateAddresses[localPlan.id] ?? '' : '');
     setOriginal({ date: toLocalDateString(start), time: toLocalTimeString(start) });
     setLoaded(true);
-  }, [plan, loaded]);
+  }, [plan, loaded, localPlan, outsee.privateAddresses]);
 
   const today = useMemo(() => startOfToday(), []);
   const maxDate = useMemo(() => addDays(today, MAX_PLAN_LEAD_DAYS), [today]);
@@ -107,7 +118,7 @@ export default function EditPlanScreen() {
       </Screen>
     );
   }
-  if (plan.host_id !== user?.id) {
+  if (!localPlan && plan.host_id !== user?.id) {
     return (
       <Screen scroll>
         <EmptyState icon="lock-closed-outline" title="Only the host can edit this plan" message="Ask the host if something needs to change." actionLabel="Go back" onAction={() => router.back()} />
@@ -123,6 +134,54 @@ export default function EditPlanScreen() {
   }
 
   const handleSave = async () => {
+    if (localPlan) {
+      const next: Errors = {};
+      if (!title.trim()) next.title = 'Give your plan a title.';
+      const start = dateStr && timeStr ? combineLocalDateTime(dateStr, timeStr) : null;
+      if (!start) next.time = 'Pick a valid date and time.';
+      const acceptedGuests = Math.max(0, localPlan.current_participants - 1);
+      const capCheck = validateReducedCapacity(maxParticipants - 1, acceptedGuests);
+      if (!capCheck.ok) next.max_participants = capCheck.error;
+      let budgetMinor = 0;
+      if (budget.trim()) {
+        try {
+          budgetMinor = parseAmountToMinor(budget);
+        } catch {
+          next.estimated_budget_minor = 'Enter a valid amount, e.g. 750.';
+        }
+      }
+      setErrors(next);
+      if (Object.keys(next).length > 0 || !start) return;
+      setSaving(true);
+      const res = outsee.editCreatedPlan(
+        localPlan.id,
+        {
+          title: title.trim(),
+          description: description.trim(),
+          starts_at: start.toISOString(),
+          city,
+          area: venue.area.trim() || venue.venueName.trim() || localPlan.area,
+          venue_name: localPlan.is_private_venue
+            ? venue.area.trim() || localPlan.area || city
+            : venue.venueName.trim() || localPlan.venue_name,
+          estimated_budget_minor: budgetMinor,
+          budget_range_label:
+            budgetMinor > 0 ? `₹${Math.round(budgetMinor / 100).toLocaleString('en-IN')} per person` : 'Free',
+          max_participants: maxParticipants,
+          meeting_point: meetingPoint.trim() || localPlan.meeting_point,
+        },
+        localPlan.is_private_venue ? privateAddressInput : undefined
+      );
+      setSaving(false);
+      if (!res.ok) {
+        Alert.alert('Cannot save changes', res.error);
+        return;
+      }
+      trackEvent('create_plan_edited', { planId: localPlan.id });
+      router.back();
+      return;
+    }
+
     const next: Errors = {};
     if (!dateStr) next.date = 'Pick a date.';
     if (!timeStr) next.time = 'Pick a start time.';
@@ -224,6 +283,15 @@ export default function EditPlanScreen() {
         error={errors.venue_name}
       />
       <Input label="Meeting point (optional)" value={meetingPoint} onChangeText={setMeetingPoint} error={errors.meeting_point} maxLength={200} />
+      {localPlan?.is_private_venue ? (
+        <Input
+          label="Private exact address (hidden until accepted)"
+          value={privateAddressInput}
+          onChangeText={setPrivateAddressInput}
+          leftIcon="lock-closed-outline"
+          hint="Only visible to you and accepted participants."
+        />
+      ) : null}
 
       <Text style={[typography.h3, { color: theme.text }]}>{'Group & budget'}</Text>
       <Card style={{ gap: spacing.md }}>

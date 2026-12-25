@@ -4,7 +4,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export type AppMode = 'social' | 'date';
 
-const MODE_KEY = 'outsy.active_mode.v1';
+const MODE_KEY = 'outsee.active_mode.v2';
 
 interface ModeState {
   activeMode: AppMode;
@@ -54,24 +54,24 @@ export const useModeStore = create<ModeState>((set) => ({
   },
 }));
 
-/** Refined dual-mode accents matching the Obsidian + Mint Sage design system. */
+/** Warm editorial dual-mode accents for OUTSY. */
 export const MODE_ACCENTS = {
   social: {
     label: 'Social',
-    tagline: 'Plans, events & friends',
-    badgeBg: '#D4ECE2',
-    badgeFg: '#090C0B',
-    accent: '#D4ECE2',
-    accentSoft: 'rgba(212, 236, 226, 0.14)',
-    heroBg: '#131715',
+    tagline: 'Plans, people & group experiences',
+    badgeBg: '#DCE6D9',
+    badgeFg: '#242120',
+    accent: '#242120',
+    accentSoft: '#DCE6D9',
+    heroBg: '#FAF6F1',
   },
   date: {
     label: 'Date',
-    tagline: '18+ matches & dates',
-    badgeBg: '#F2A8BE',
-    badgeFg: '#160B10',
-    accent: '#F2A8BE',
-    accentSoft: 'rgba(242, 168, 190, 0.16)',
-    heroBg: '#1B1117',
+    tagline: 'Meaningful date experiences',
+    badgeBg: '#EEDBD7',
+    badgeFg: '#242120',
+    accent: '#D8A9A7',
+    accentSoft: '#EEDBD7',
+    heroBg: '#F8EFECE8',
   },
 } as const;

@@ -20,20 +20,96 @@ import {
   submitReport,
 } from '../../src/services/socialSafetyService';
 import { calculateReliabilitySummary } from '../../src/lib/reliability';
+import { computeSharedInterests } from '../../src/lib/profileCompletion';
 import { normalizeError } from '../../src/lib/supabase';
 import { useAuthStore } from '../../src/store/authStore';
+import { useOutseeStore } from '../../src/store/outseeStore';
+import { DEMO_PEOPLE } from '../../src/data/demoData';
+import { isSupabaseConfigured } from '../../src/lib/supabase';
 import { colors, spacing, typography } from '../../src/theme/tokens';
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuthStore();
+  const outsee = useOutseeStore();
+  const openOrCreateDM = outsee.openOrCreateDirectConversation;
+  const viewerInterests = Array.from(new Set([...outsee.interests, ...outsee.customInterests]));
+
+  const demoPerson = id?.startsWith('demo-user-')
+    ? DEMO_PEOPLE.find((p) => p.id === id) ?? null
+    : null;
 
   const detailQuery = useQuery({
     queryKey: ['profile-detail', id],
     queryFn: () => fetchProfileDetail(id!),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !demoPerson && isSupabaseConfigured,
   });
+
+  if (demoPerson) {
+    const demoAge = demoPerson.birth_year ? new Date().getFullYear() - demoPerson.birth_year : null;
+    return (
+      <Screen scroll contentContainerStyle={styles.container}>
+        <Card style={styles.hero}>
+          <Avatar uri={demoPerson.avatar_url} name={demoPerson.full_name} size={86} />
+          <Text style={styles.name}>
+            {demoPerson.full_name.split(/\s+/)[0]}
+            {demoAge ? `, ${demoAge}` : ''}
+          </Text>
+          <Text style={styles.meta}>{demoPerson.city || 'Pune'}</Text>
+          <VerificationBadges
+            phoneVerified={demoPerson.phone_verified}
+            identityVerified={demoPerson.identity_verified}
+          />
+          {demoPerson.bio ? <Text style={styles.bio}>{demoPerson.bio}</Text> : null}
+        </Card>
+        {(demoPerson.interests ?? []).length > 0 ? (
+          <>
+            {computeSharedInterests(viewerInterests, demoPerson.interests!).length > 0 ? (
+              <Card style={{ gap: spacing.sm, backgroundColor: '#DCE6D9' }}>
+                <Text style={[styles.sectionTitle, { color: '#242120' }]}>You Both Like</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {computeSharedInterests(viewerInterests, demoPerson.interests!).map((tag) => (
+                    <Badge key={`shared-${tag}`} label={tag} tone="success" />
+                  ))}
+                </View>
+              </Card>
+            ) : null}
+            <Card style={{ gap: spacing.sm }}>
+              <Text style={styles.sectionTitle}>Things {demoPerson.full_name.split(/\s+/)[0]} is into</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {demoPerson.interests!.map((tag) => (
+                  <Badge key={tag} label={tag} tone="neutral" />
+                ))}
+              </View>
+            </Card>
+          </>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button
+            title={`Message ${demoPerson.full_name.split(/\s+/)[0]}`}
+            icon="chatbubble-outline"
+            onPress={() => {
+              const res = openOrCreateDM({
+                id: demoPerson.id,
+                name: demoPerson.full_name,
+                avatar: demoPerson.avatar_url,
+                city: demoPerson.city,
+                verified: demoPerson.identity_verified,
+              });
+              if (!res.ok) {
+                Alert.alert('Cannot message', res.error);
+                return;
+              }
+              router.push(`/messages/${res.conversationId}` as never);
+            }}
+            style={{ flex: 1.5 }}
+          />
+          <Button title="Back" variant="outline" onPress={() => router.back()} style={{ flex: 1 }} />
+        </View>
+      </Screen>
+    );
+  }
 
   if (detailQuery.isLoading) {
     return (
@@ -74,8 +150,29 @@ export default function UserProfileScreen() {
         {!isSelf && user ? (
           <View style={styles.actions}>
             <Button
+              title="Message"
+              size="sm"
+              icon="chatbubble-outline"
+              onPress={() => {
+                const res = openOrCreateDM({
+                  id: p.id,
+                  name: p.full_name || 'OUTSY Member',
+                  avatar: p.avatar_url,
+                  city: p.city,
+                  verified: Boolean(p.identity_verified),
+                });
+                if (!res.ok) {
+                  Alert.alert('Cannot message', res.error);
+                  return;
+                }
+                router.push(`/messages/${res.conversationId}` as never);
+              }}
+              style={{ flex: 1 }}
+            />
+            <Button
               title="Add friend"
               size="sm"
+              variant="secondary"
               icon="person-add-outline"
               onPress={async () => {
                 try {

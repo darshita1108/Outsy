@@ -32,6 +32,7 @@ type NavItem = {
 };
 
 const HIDE_SHELL_PREFIXES = [
+  '/welcome',
   '/login',
   '/register',
   '/otp',
@@ -86,19 +87,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const socialNav: NavItem[] = [
     {
       key: 'explore',
-      label: 'Explore',
+      label: 'Discover',
       href: '/(tabs)/explore',
-      icon: 'compass-outline',
-      activeIcon: 'compass',
+      icon: 'home-outline',
+      activeIcon: 'home',
       match: (p) => p === '/explore' || p.startsWith('/events'),
     },
     {
-      key: 'search',
-      label: 'Search',
-      href: '/search',
-      icon: 'search-outline',
-      activeIcon: 'search',
-      match: (p) => p.startsWith('/search'),
+      key: 'interested',
+      label: 'Interested',
+      href: '/(tabs)/interested',
+      icon: 'heart-outline',
+      activeIcon: 'heart',
+      match: (p) => p.startsWith('/interested') || p.startsWith('/saved'),
     },
     {
       key: 'my-plans',
@@ -110,43 +111,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     {
       key: 'chats',
-      label: 'Chats',
+      label: 'Inbox',
       href: '/(tabs)/inbox',
-      icon: 'chatbubbles-outline',
-      activeIcon: 'chatbubbles',
-      match: (p) => p.startsWith('/inbox'),
+      icon: 'chatbubble-ellipses-outline',
+      activeIcon: 'chatbubble-ellipses',
+      match: (p) => p.startsWith('/inbox') || p.startsWith('/messages') || p.endsWith('/chat'),
     },
     {
-      key: 'saved',
-      label: 'Saved',
-      href: '/saved',
-      icon: 'bookmark-outline',
-      activeIcon: 'bookmark',
-      match: (p) => p.startsWith('/saved'),
-    },
-    {
-      key: 'people',
-      label: 'People',
-      href: '/people',
-      icon: 'people-outline',
-      activeIcon: 'people',
-      match: (p) => p.startsWith('/people') || p.startsWith('/friends'),
-    },
-    {
-      key: 'expenses',
-      label: 'Expenses',
-      href: '/(tabs)/expenses',
-      icon: 'wallet-outline',
-      activeIcon: 'wallet',
-      match: (p) => p.startsWith('/expenses'),
-    },
-    {
-      key: 'notifications',
-      label: 'Notifications',
-      href: '/notifications',
-      icon: 'notifications-outline',
-      activeIcon: 'notifications',
-      match: (p) => p.startsWith('/notifications'),
+      key: 'profile',
+      label: 'Profile',
+      href: '/(tabs)/profile',
+      icon: 'person-outline',
+      activeIcon: 'person',
+      match: (p) => p === '/profile' || p.startsWith('/profile/edit') || p.startsWith('/profile/preview'),
     },
   ];
 
@@ -259,7 +236,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={[typography.h2, { color: theme.text, letterSpacing: -0.5 }]}>OUTSY</Text>
+            <Text
+              style={{
+                fontFamily: 'PlayfairDisplay_700Bold',
+                fontSize: 24,
+                letterSpacing: -0.6,
+                color: theme.text,
+              }}
+            >
+              outsy.
+            </Text>
             <Text style={[typography.micro, { color: theme.textMuted }]}>
               {activeCity.toUpperCase()} · {mood.label.toUpperCase()}
             </Text>
@@ -383,7 +369,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   accessibilityState={{ selected: active }}
                   {...(Platform.OS === 'web' && active ? { 'aria-current': 'page' as const } : {})}
                   accessibilityLabel={item.label}
-                  style={({ hovered }: { hovered?: boolean }) => [
+                  style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
                     styles.navRow,
                     {
                       backgroundColor: active
@@ -418,7 +404,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               accessibilityRole="switch"
               accessibilityState={{ checked: demoEnabled }}
               accessibilityLabel="Toggle demo preview data"
-              style={({ hovered }: { hovered?: boolean }) => [
+              style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
                 styles.navRow,
                 {
                   backgroundColor: demoEnabled
@@ -451,7 +437,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               accessibilityRole="switch"
               accessibilityState={{ checked: theme.mode === 'dark' }}
               accessibilityLabel="Toggle dark theme"
-              style={({ hovered }: { hovered?: boolean }) => [
+              style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
                 styles.navRow,
                 { backgroundColor: hovered ? theme.surfaceMuted : 'transparent', minHeight: 40 },
                 { cursor: 'pointer' } as ViewStyle,
@@ -478,7 +464,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }
               accessibilityRole="button"
               accessibilityLabel="Open your profile"
-              style={({ hovered }: { hovered?: boolean }) => [
+              style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
                 styles.profileCard,
                 { backgroundColor: hovered ? theme.surfaceMuted : theme.background },
                 { cursor: 'pointer' } as ViewStyle,

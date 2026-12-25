@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, shadows, spacing, typography } from '../theme/tokens';
 import { useTheme } from '../store/themeStore';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { resolveImageSource } from '../lib/imageSource';
 
 /**
  * Responsive consumer shell: mobile fills 100%, desktop web centers elegantly
@@ -554,7 +555,7 @@ export function Avatar({
   if (uri) {
     return (
       <Image
-        source={{ uri }}
+        source={resolveImageSource(uri)}
         style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.surfaceMuted }}
       />
     );

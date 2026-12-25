@@ -12,19 +12,27 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { MODE_ACCENTS, useModeStore, type AppMode } from '../store/modeStore';
 import { useAuthStore } from '../store/authStore';
+import { useOutseeStore } from '../store/outseeStore';
 import { useTheme } from '../store/themeStore';
 import { radius, shadows, spacing, typography } from '../theme/tokens';
 
 /**
  * Shared transition helper: updates persistent mode and routes cleanly to the
- * destination hub (Social Explore or Date Discover).
+ * destination hub (Social Discover or Date setup / Discover).
  */
 export function useSwitchMode() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const setMode = useModeStore((s) => s.setMode);
+  const closeSheet = useModeStore((s) => s.closeSheet);
+  const dateOnboardingCompleted = useOutseeStore((s) => s.dateOnboardingCompleted);
 
   return async (next: AppMode) => {
+    closeSheet();
+    if (next === 'date' && !dateOnboardingCompleted) {
+      router.push('/date-onboarding');
+      return;
+    }
     await setMode(next, user?.id);
     if (next === 'date') {
       router.push('/(date)/discover');
@@ -164,17 +172,17 @@ export function ModeSwitcherModal() {
     {
       key: 'social',
       title: 'OUTSY Social',
-      badge: 'Friends & Plans',
-      description: 'Discover things to do around your city, join group outings, and meet people with shared interests.',
-      highlights: ['Plans & local events', 'Group chats & polls', 'Shared expense splitter'],
-      icon: 'compass',
+      badge: 'Default',
+      description: 'Discover plans around your city, meet new people, and join real-world group experiences.',
+      highlights: ['Plans & activities', 'Interested & saved', 'Group chats'],
+      icon: 'people',
     },
     {
       key: 'date',
       title: 'OUTSY Date',
-      badge: '18+ Only',
-      description: 'A separate romantic space with its own profile, preferences, matches, and 1:1 date invites.',
-      highlights: ['Separate Date profile', 'Mutual-only matches', 'Pause anytime privately'],
+      badge: '18+',
+      description: 'Discover experiences with a dating-oriented intention. Uses your same account with separate preferences.',
+      highlights: ['Quick one-time setup', 'Edit anytime', 'Private separation'],
       icon: 'heart',
     },
   ];

@@ -8,10 +8,13 @@ import { Badge, Button, Card, EmptyState, Screen } from '../../src/components/ui
 import { fetchEventDetail, toggleSavedItem } from '../../src/services/savedService';
 import { submitReport } from '../../src/services/socialSafetyService';
 import { useAuthStore } from '../../src/store/authStore';
+import { DEMO_EVENTS, DEMO_PLANS } from '../../src/data/demoData';
 import { useTheme } from '../../src/store/themeStore';
+import { isSupabaseConfigured } from '../../src/lib/supabase';
+import { getPlanImageSource } from '../../src/lib/imageSource';
 import { showAlert } from '../../src/lib/alert';
 import { addOutingToCalendar } from '../../src/lib/calendar';
-import { radius, spacing, typography } from '../../src/theme/tokens';
+import { spacing, typography } from '../../src/theme/tokens';
 
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,13 +23,16 @@ export default function EventDetailScreen() {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
 
+  const isDemoEvent = Boolean(id && id.startsWith('demo-event-'));
+  const demoEvent = isDemoEvent ? DEMO_EVENTS.find((e) => e.id === id) ?? null : null;
+
   const query = useQuery({
     queryKey: ['event-detail', id],
     queryFn: () => fetchEventDetail(id!),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isDemoEvent && isSupabaseConfigured,
   });
 
-  if (query.isLoading) {
+  if (!isDemoEvent && query.isLoading) {
     return (
       <Screen>
         <EmptyState icon="calendar-outline" title="Loading event..." message="Fetching event details and OUTSY plans." />
@@ -34,8 +40,10 @@ export default function EventDetailScreen() {
     );
   }
 
-  const event = query.data?.event;
-  const plans = query.data?.plans ?? [];
+  const event = demoEvent ?? query.data?.event;
+  const plans = demoEvent
+    ? DEMO_PLANS.filter((p) => p.city.toLowerCase() === demoEvent.city.toLowerCase() && p.status === 'open').slice(0, 2)
+    : query.data?.plans ?? [];
 
   if (!event) {
     return (
@@ -56,13 +64,14 @@ export default function EventDetailScreen() {
   return (
     <Screen scroll maxWidth={720} contentContainerStyle={styles.container}>
       <Card style={{ padding: 0, overflow: 'hidden' }}>
-        {event.image_url ? (
-          <Image source={{ uri: event.image_url }} style={styles.heroImg} resizeMode="cover" />
-        ) : (
-          <View style={[styles.heroImg, { backgroundColor: theme.lilac, alignItems: 'center', justifyContent: 'center' }]}>
-            <Ionicons name="calendar-outline" size={56} color="#17132C" style={{ opacity: 0.35 }} />
-          </View>
-        )}
+        <Image
+          source={getPlanImageSource({
+            image_url: event.image_url,
+            title: event.title,
+          })}
+          style={styles.heroImg}
+          resizeMode="cover"
+        />
         <View style={{ padding: spacing.xl, gap: spacing.sm }}>
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
             <Badge label={event.status} tone={event.status === 'upcoming' ? 'success' : 'error'} />

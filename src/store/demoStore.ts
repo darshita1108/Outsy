@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 const DEMO_KEY = 'outsy.demo_preview.v1';
 
@@ -16,7 +17,8 @@ interface DemoState {
  * Never mutates live Supabase data or production database migrations.
  */
 export const useDemoStore = create<DemoState>((set, get) => ({
-  enabled: true,
+  // Automatically defaults to FALSE when live Supabase credentials are configured!
+  enabled: !isSupabaseConfigured,
   hydrated: false,
   setEnabled: (enabled) => {
     set({ enabled });

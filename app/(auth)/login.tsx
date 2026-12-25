@@ -32,6 +32,7 @@ import { useDemoStore } from '../../src/store/demoStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, phoneSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
+import { ALLOW_TESTING_SHORTCUTS } from '../../src/lib/env';
 import { useTheme } from '../../src/store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
@@ -182,6 +183,7 @@ export default function LoginScreen() {
       </View>
 
       {/* Prominent Testing Shortcut */}
+      {ALLOW_TESTING_SHORTCUTS ? (
       <View
         style={[
           styles.mockLoginBox,
@@ -218,6 +220,7 @@ export default function LoginScreen() {
           </Pressable>
         ) : null}
       </View>
+      ) : null}
 
       <Button
         title={

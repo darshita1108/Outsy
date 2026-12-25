@@ -68,6 +68,23 @@ export default function SettingsScreen() {
       {/* OUTSY Plus Pricing & Subscription */}
       <OutsyPlusPromoCard />
 
+      {/* Legal & Policies */}
+      <Card style={{ paddingVertical: 4, gap: 0 }}>
+        <NavRow
+          icon="document-text-outline"
+          label="Terms & Community Guidelines"
+          sub="Zero-tolerance UGC policy, 18+ rules & 24h moderation SLA"
+          onPress={() => router.push('/legal/terms' as never)}
+        />
+        <NavRow
+          icon="shield-outline"
+          label="Privacy Policy"
+          sub="Location privacy, DPDP/GDPR rights & account deletion"
+          onPress={() => router.push('/legal/privacy' as never)}
+          last
+        />
+      </Card>
+
       {/* Appearance */}
       <Card style={{ gap: spacing.sm }}>
         <Text style={[typography.h3, { color: theme.text }]}>Appearance</Text>

@@ -30,6 +30,7 @@ import {
 import { DatePicker, TimePicker } from '../../src/components/DateTimeField';
 import { CityPicker } from '../../src/components/LocationPicker';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
+import { moderateFields } from '../../src/lib/contentModeration';
 import {
   CREATE_YOUR_OWN_CATEGORIES,
   EVENT_CATEGORIES,
@@ -472,6 +473,12 @@ export default function CreatePlanScreen() {
     const startDt = combineLocalDateTime(form.dateStr, form.timeStr);
     if (!startDt || startDt.getTime() < Date.now() - 60_000) {
       setError('Please pick a valid future date and time.');
+      updateForm({ stage: 2 });
+      return;
+    }
+    const modCheck = moderateFields([form.title, form.description, form.locationArea], 'plan_public');
+    if (!modCheck.allowed) {
+      setError(modCheck.message ?? 'Content violates OUTSY Community Guidelines.');
       updateForm({ stage: 2 });
       return;
     }

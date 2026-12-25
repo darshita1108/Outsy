@@ -13,6 +13,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../store/authStore';
 import { useDemoStore } from '../store/demoStore';
+import { useOutseeStore } from '../store/outseeStore';
 import { MODE_ACCENTS, useModeStore } from '../store/modeStore';
 import { useTheme, useThemeStore } from '../store/themeStore';
 import { Avatar } from './ui';
@@ -62,6 +63,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setActiveModeLocal = useModeStore((s) => s.setActiveModeLocal);
   const demoEnabled = useDemoStore((s) => s.enabled);
   const toggleDemo = useDemoStore((s) => s.toggle);
+  const outseeCity = useOutseeStore((s) => s.city);
 
   // Sync mode indicator if user lands directly on a Date route
   const isDateRoute =
@@ -72,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith('/(date)');
   const visualMode = isDateRoute ? 'date' : activeMode;
   const mood = MODE_ACCENTS[visualMode];
-  const activeCity = location.city ?? profile?.city ?? 'Hyderabad';
+  const activeCity = outseeCity || location.city || profile?.city || 'Pune';
 
   React.useEffect(() => {
     if (isDateRoute && activeMode !== 'date') {

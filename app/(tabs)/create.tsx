@@ -1581,7 +1581,11 @@ export default function CreatePlanScreen() {
                   {form.genderPreference === 'any' && !form.useCustomAge
                     ? 'Everyone is welcome'
                     : `${form.genderPreference === 'any' ? 'Everyone' : form.genderPreference === 'women' ? 'Women' : 'Men'}${
-                        form.useCustomAge ? ` · Ages ${form.minAge}–${form.maxAge}` : ' · Any age'
+                        form.useCustomAge
+                          ? form.minAge === 18 && form.maxAge === 65
+                            ? ' · Any age (18+)'
+                            : ` · Ages ${form.minAge}–${form.maxAge === 65 ? '65+' : form.maxAge}`
+                          : ' · Any age'
                       }`}
                 </Text>
               </View>

@@ -7,6 +7,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   useWindowDimensions,
@@ -31,7 +32,9 @@ import {
 import { PlanSwipeDeck } from '../../src/components/PlanSwipeDeck';
 import { CityPicker } from '../../src/components/LocationPicker';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
+import { DatePicker } from '../../src/components/DateTimeField';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
+import { toLocalDateString } from '../../src/lib/validation';
 import { isSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { resolveImageSource } from '../../src/lib/imageSource';
 import { parseLocalDate } from '../../src/lib/validation';
@@ -66,6 +69,7 @@ const FEED_TABS: Array<{ key: FeedTab; label: string }> = [
 
 const FILTER_CATEGORIES = [
   'Food & Dining',
+  'House Party',
   'Cafes',
   'Movies',
   'Music',
@@ -75,8 +79,92 @@ const FILTER_CATEGORIES = [
   'Art & Culture',
   'Sports',
   'Board Games',
+  'Shopping',
   'Photography',
 ];
+
+const CATEGORY_ALIASES: Record<string, string[]> = {
+  'food & dining': ['dining', 'dinner', 'food', 'brunch', 'lunch', 'restaurant'],
+  'house party': ['parties', 'party', 'house-party', 'house party'],
+  cafes: ['cafe', 'coffee', 'cafe hopping', 'chai'],
+  movies: ['movie', 'film', 'cinema', 'screening'],
+  music: ['music', 'jam', 'vinyl', 'acoustic'],
+  concerts: ['concert', 'gig', 'live', 'music'],
+  travel: ['travel', 'road trip', 'weekend trip', 'trip'],
+  adventure: ['hiking', 'trek', 'outdoor', 'outdoors', 'adventure'],
+  'art & culture': ['workshop', 'art', 'pottery', 'culture', 'exhibition', 'theatre'],
+  sports: ['sport', 'badminton', 'football', 'cricket', 'run', 'fitness'],
+  'board games': ['gaming', 'game', 'board game', 'game night', 'catan'],
+  shopping: ['shopping', 'market', 'thrift'],
+  photography: ['photo', 'photowalk', 'camera'],
+};
+
+function matchesCategoryFilter(
+  plan: { category_name?: string | null; category_slug?: string | null },
+  selectedCategories: string[]
+): boolean {
+  if (selectedCategories.length === 0) return true;
+  const hay = `${plan.category_name ?? ''} ${plan.category_slug ?? ''}`.toLowerCase();
+  return selectedCategories.some((cat) => {
+    const key = cat.toLowerCase();
+    if (hay.includes(key)) return true;
+    const aliases = CATEGORY_ALIASES[key] ?? [];
+    return aliases.some((a) => hay.includes(a));
+  });
+}
+
+const BUDGET_PRESETS: Array<{ label: string; min: string; max: string }> = [
+  { label: 'Any', min: '', max: '' },
+  { label: 'Free', min: '0', max: '0' },
+  { label: 'Under ₹500', min: '0', max: '500' },
+  { label: '₹500–₹1,000', min: '500', max: '1000' },
+  { label: '₹1,000–₹2,000', min: '1000', max: '2000' },
+  { label: '₹2,000+', min: '2000', max: '' },
+];
+
+function applyPlanFilters(
+  source: Array<PlanSearchRow & Partial<DemoPlan>>,
+  filters: DiscoverFilters,
+  blockedHostIds: string[],
+  skippedSet: Set<string>
+): Array<PlanSearchRow & Partial<DemoPlan>> {
+  const minB = filters.minBudget.trim() !== '' ? Number(filters.minBudget) * 100 : null;
+  const maxB = filters.maxBudget.trim() !== '' ? Number(filters.maxBudget) * 100 : null;
+  const invalidBudget =
+    minB != null && maxB != null && !Number.isNaN(minB) && !Number.isNaN(maxB) && minB > maxB;
+
+  return source.filter((p) => {
+    if (skippedSet.has(p.id)) return false;
+    if (blockedHostIds.includes(p.host_id)) return false;
+    if (p.status === 'cancelled' || p.status === 'completed') return false;
+    if (filters.onlyOpenSpots) {
+      const left = p.available_spots ?? p.max_participants - p.current_participants;
+      if (left <= 0 || p.status === 'closed') return false;
+    }
+    if (!matchesCategoryFilter(p, filters.categories)) return false;
+    if (!matchesWhenFilter(p.starts_at, filters.when, filters.customDate)) return false;
+    if (filters.maxDistanceKm != null && p.distance_km != null && p.distance_km > filters.maxDistanceKm) {
+      return false;
+    }
+    if (filters.minAge != null || filters.maxAge != null) {
+      const fMin = filters.minAge ?? 18;
+      const fMax = filters.maxAge ?? 65;
+      const hostAge = p.host_age ?? null;
+      const planMin = p.min_age ?? 18;
+      const planMax = p.max_age ?? 65;
+      const hostMatches =
+        hostAge == null || (hostAge >= fMin && (fMax >= 65 || hostAge <= fMax));
+      const bracketOverlaps = planMin <= fMax && planMax >= fMin;
+      if (!hostMatches && !bracketOverlaps) return false;
+    }
+    if (!invalidBudget) {
+      const est = p.estimated_budget_minor ?? 0;
+      if (minB != null && !Number.isNaN(minB) && est < minB) return false;
+      if (maxB != null && !Number.isNaN(maxB) && est > maxB) return false;
+    }
+    return true;
+  });
+}
 
 const WHEN_OPTIONS: Array<{ key: DiscoverWhenFilter; label: string }> = [
   { key: 'any', label: 'Anytime' },
@@ -217,39 +305,7 @@ export default function DiscoverScreen() {
   const filters = outsee.discoverFilters;
 
   const filteredAndSortedPlans = useMemo(() => {
-    const minB = filters.minBudget.trim() ? Number(filters.minBudget) * 100 : null;
-    const maxB = filters.maxBudget.trim() ? Number(filters.maxBudget) * 100 : null;
-
-    const list = rawPlans.filter((p: PlanSearchRow & Partial<DemoPlan>) => {
-      if (skippedSet.has(p.id)) return false;
-      if (outsee.blockedHostIds.includes(p.host_id)) return false;
-      if (p.status === 'cancelled' || p.status === 'completed') return false;
-      if (filters.onlyOpenSpots) {
-        const left = p.available_spots ?? p.max_participants - p.current_participants;
-        if (left <= 0 || p.status === 'closed') return false;
-      }
-      if (filters.categories.length > 0) {
-        const cat = (p.category_name || '').toLowerCase();
-        const matched = filters.categories.some(
-          (c) => cat.includes(c.toLowerCase()) || c.toLowerCase().includes(cat)
-        );
-        if (!matched) return false;
-      }
-      if (!matchesWhenFilter(p.starts_at, filters.when, filters.customDate)) return false;
-      if (filters.maxDistanceKm != null && p.distance_km != null && p.distance_km > filters.maxDistanceKm) {
-        return false;
-      }
-      if (filters.minAge != null || filters.maxAge != null) {
-        const hostAge = p.host_age ?? null;
-        if (hostAge != null) {
-          if (filters.minAge != null && hostAge < filters.minAge) return false;
-          if (filters.maxAge != null && filters.maxAge < 65 && hostAge > filters.maxAge) return false;
-        }
-      }
-      if (minB != null && !Number.isNaN(minB) && (p.estimated_budget_minor ?? 0) < minB) return false;
-      if (maxB != null && !Number.isNaN(maxB) && (p.estimated_budget_minor ?? 0) > maxB) return false;
-      return true;
-    });
+    const list = applyPlanFilters(rawPlans, filters, outsee.blockedHostIds, skippedSet);
 
     const scored = [...list];
     const effectiveSort: DiscoverSortOption =
@@ -266,7 +322,6 @@ export default function DiscoverScreen() {
       if (effectiveSort === 'soonest') {
         return new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
       }
-      // Recommended (For You): boost matching user interests + closer proximity + open spots
       const aMatch = userInterests.has((a.category_name || '').toLowerCase()) ? 3 : 0;
       const bMatch = userInterests.has((b.category_name || '').toLowerCase()) ? 3 : 0;
       if (bMatch !== aMatch) return bMatch - aMatch;
@@ -276,13 +331,32 @@ export default function DiscoverScreen() {
     return scored;
   }, [rawPlans, skippedSet, outsee.blockedHostIds, filters, feedTab, userInterests]);
 
+  const draftMatchCount = useMemo(
+    () => applyPlanFilters(rawPlans, draftFilters, outsee.blockedHostIds, new Set()).length,
+    [rawPlans, draftFilters, outsee.blockedHostIds]
+  );
+
+  const draftBudgetInvalid = useMemo(() => {
+    const lo = draftFilters.minBudget.trim() !== '' ? Number(draftFilters.minBudget) : null;
+    const hi = draftFilters.maxBudget.trim() !== '' ? Number(draftFilters.maxBudget) : null;
+    return lo != null && hi != null && !Number.isNaN(lo) && !Number.isNaN(hi) && lo > hi;
+  }, [draftFilters.minBudget, draftFilters.maxBudget]);
+
+  const draftFilterCount =
+    draftFilters.categories.length +
+    (draftFilters.when !== 'any' ? 1 : 0) +
+    (draftFilters.maxDistanceKm != null ? 1 : 0) +
+    (draftFilters.minAge != null || draftFilters.maxAge != null ? 1 : 0) +
+    (draftFilters.minBudget.trim() || draftFilters.maxBudget.trim() ? 1 : 0) +
+    (!draftFilters.onlyOpenSpots ? 1 : 0) +
+    (draftFilters.sort !== 'recommended' ? 1 : 0);
+
   const activeFilterCount =
     filters.categories.length +
     (filters.when !== 'any' ? 1 : 0) +
     (filters.maxDistanceKm != null ? 1 : 0) +
     (filters.minAge != null || filters.maxAge != null ? 1 : 0) +
-    (filters.minBudget.trim() ? 1 : 0) +
-    (filters.maxBudget.trim() ? 1 : 0) +
+    (filters.minBudget.trim() || filters.maxBudget.trim() ? 1 : 0) +
     (!filters.onlyOpenSpots ? 1 : 0) +
     (filters.sort !== 'recommended' ? 1 : 0);
 
@@ -776,20 +850,25 @@ export default function DiscoverScreen() {
                       key={opt.key}
                       label={opt.label}
                       selected={draftFilters.when === opt.key}
-                      onPress={() => setDraftFilters((prev) => ({ ...prev, when: opt.key }))}
+                      onPress={() =>
+                        setDraftFilters((prev) => ({
+                          ...prev,
+                          when: opt.key,
+                          customDate:
+                            opt.key === 'custom' && !prev.customDate
+                              ? toLocalDateString(new Date())
+                              : prev.customDate,
+                        }))
+                      }
                     />
                   ))}
                 </View>
                 {draftFilters.when === 'custom' ? (
-                  <TextInput
+                  <DatePicker
+                    label="Select date"
                     value={draftFilters.customDate}
-                    onChangeText={(txt) => setDraftFilters((prev) => ({ ...prev, customDate: txt }))}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={theme.textMuted}
-                    style={[
-                      styles.filterInput,
-                      { color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.border },
-                    ]}
+                    onChange={(d) => setDraftFilters((prev) => ({ ...prev, customDate: d }))}
+                    minimumDate={new Date()}
                   />
                 ) : null}
               </View>
@@ -844,47 +923,102 @@ export default function DiscoverScreen() {
                 />
               </View>
 
-              {/* Budget Range */}
+              {/* Budget Range with modern INR presets + custom Min/Max validation */}
               <View style={{ gap: 8 }}>
                 <Text style={[typography.micro, { color: theme.textMuted }]}>BUDGET PER PERSON (₹)</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={styles.wrap}>
+                  {BUDGET_PRESETS.map((bp) => {
+                    const selected =
+                      draftFilters.minBudget === bp.min && draftFilters.maxBudget === bp.max;
+                    return (
+                      <Chip
+                        key={bp.label}
+                        label={bp.label}
+                        selected={selected}
+                        onPress={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            minBudget: bp.min,
+                            maxBudget: bp.max,
+                          }))
+                        }
+                      />
+                    );
+                  })}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
                   <TextInput
                     value={draftFilters.minBudget}
-                    onChangeText={(txt) => setDraftFilters((prev) => ({ ...prev, minBudget: txt.replace(/[^0-9]/g, '') }))}
-                    placeholder="Min (e.g. 0)"
+                    onChangeText={(txt) =>
+                      setDraftFilters((prev) => ({ ...prev, minBudget: txt.replace(/[^0-9]/g, '') }))
+                    }
+                    placeholder="Min ₹"
                     keyboardType="number-pad"
                     placeholderTextColor={theme.textMuted}
                     style={[
                       styles.filterInput,
-                      { flex: 1, color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.border },
+                      {
+                        flex: 1,
+                        minWidth: 0,
+                        color: theme.text,
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: draftBudgetInvalid ? theme.error : theme.border,
+                      },
                     ]}
                   />
                   <TextInput
                     value={draftFilters.maxBudget}
-                    onChangeText={(txt) => setDraftFilters((prev) => ({ ...prev, maxBudget: txt.replace(/[^0-9]/g, '') }))}
-                    placeholder="Max (e.g. 1500)"
+                    onChangeText={(txt) =>
+                      setDraftFilters((prev) => ({ ...prev, maxBudget: txt.replace(/[^0-9]/g, '') }))
+                    }
+                    placeholder="Max ₹"
                     keyboardType="number-pad"
                     placeholderTextColor={theme.textMuted}
                     style={[
                       styles.filterInput,
-                      { flex: 1, color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.border },
+                      {
+                        flex: 1,
+                        minWidth: 0,
+                        color: theme.text,
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: draftBudgetInvalid ? theme.error : theme.border,
+                      },
                     ]}
                   />
                 </View>
+                {draftBudgetInvalid ? (
+                  <Text style={[typography.micro, { color: theme.error }]}>
+                    Min budget must be less than or equal to max budget.
+                  </Text>
+                ) : null}
               </View>
 
-              {/* Availability */}
-              <View style={{ gap: 8 }}>
-                <Text style={[typography.micro, { color: theme.textMuted }]}>AVAILABILITY</Text>
-                <View style={styles.wrap}>
-                  <Chip
-                    label="Available spots only"
-                    selected={draftFilters.onlyOpenSpots}
-                    onPress={() =>
-                      setDraftFilters((prev) => ({ ...prev, onlyOpenSpots: !prev.onlyOpenSpots }))
-                    }
-                  />
+              {/* Availability Switch Row */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: spacing.md,
+                  borderRadius: radius.md,
+                  backgroundColor: theme.surfaceMuted,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.bodyStrong, { color: theme.text }]}>
+                    Available spots only
+                  </Text>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>
+                    Hide plans that are already full.
+                  </Text>
                 </View>
+                <Switch
+                  value={draftFilters.onlyOpenSpots}
+                  onValueChange={(v) =>
+                    setDraftFilters((prev) => ({ ...prev, onlyOpenSpots: v }))
+                  }
+                />
               </View>
 
               {/* Sorting */}
@@ -904,8 +1038,22 @@ export default function DiscoverScreen() {
             </ScrollView>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button title="Reset" variant="outline" onPress={resetDraftFilters} style={{ flex: 1 }} />
-              <Button title="Show Plans" onPress={applyDraftFilters} style={{ flex: 1.6 }} />
+              <Button
+                title={draftFilterCount > 0 ? `Reset (${draftFilterCount})` : 'Reset'}
+                variant="outline"
+                onPress={resetDraftFilters}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title={
+                  draftMatchCount === 0
+                    ? 'No Plans Match'
+                    : `Show ${draftMatchCount} Plan${draftMatchCount === 1 ? '' : 's'}`
+                }
+                disabled={draftBudgetInvalid}
+                onPress={applyDraftFilters}
+                style={{ flex: 1.7 }}
+              />
             </View>
           </Pressable>
         </Pressable>

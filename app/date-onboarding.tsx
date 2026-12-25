@@ -221,13 +221,21 @@ export default function DateOnboardingScreen() {
                 setMaxAge(String(hi));
               }}
             />
-            <Input
-              label="Max distance (km)"
-              keyboardType="number-pad"
-              value={maxDist}
-              onChangeText={(txt) => setMaxDist(txt.replace(/[^0-9]/g, ''))}
-              placeholder="e.g. 25"
-            />
+            <View style={{ gap: 8 }}>
+              <Text style={[typography.captionStrong, { color: theme.text }]}>
+                Max distance ({maxDist || '25'} km)
+              </Text>
+              <View style={styles.wrap}>
+                {['5', '10', '25', '50', '100'].map((km) => (
+                  <Chip
+                    key={km}
+                    label={`${km} km`}
+                    selected={maxDist === km}
+                    onPress={() => setMaxDist(km)}
+                  />
+                ))}
+              </View>
+            </View>
           </Card>
 
           <View style={{ flexDirection: 'row', gap: 10 }}>

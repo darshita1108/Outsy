@@ -25,6 +25,8 @@ import {
   Screen,
 } from '../../src/components/ui';
 import { PlanExperienceCard } from '../../src/components/PlanExperienceCard';
+import { PlanInsightsCard } from '../../src/components/PlanInsightsCard';
+import { useMonetizationStore } from '../../src/store/monetizationStore';
 import { VoicePlayer, VoiceRecorder, type VoiceRecorderHandle } from '../../src/components/VoiceComponents';
 import {
   fetchPlanDetail,
@@ -332,6 +334,16 @@ export default function PlanDetailScreen() {
         finalVoice = await joinRecorderRef.current.stopAndCapture();
       }
       if (model.isDemo) {
+        const quotaRes = useMonetizationStore.getState().consumeQuota(
+          'social_join_requests',
+          `social-req-${user?.id ?? 'me'}-${model.id}`,
+          model.id
+        );
+        if (!quotaRes.ok) {
+          setRequestSheetOpen(false);
+          useMonetizationStore.getState().openPaywall('social_join_requests', 'social');
+          return;
+        }
         await new Promise((r) => setTimeout(r, 300));
         outsee.createJoinRequestLocal(
           model.id,
@@ -339,8 +351,19 @@ export default function PlanDetailScreen() {
           finalVoice?.uri ?? null,
           finalVoice?.durationMs ?? null
         );
+        useMonetizationStore.getState().recordPlanEvent(model.id, 'requests');
         setRequestStep('success');
       } else {
+        const quotaRes = useMonetizationStore.getState().consumeQuota(
+          'social_join_requests',
+          `social-req-${user?.id ?? 'me'}-${model.id}`,
+          model.id
+        );
+        if (!quotaRes.ok) {
+          setRequestSheetOpen(false);
+          useMonetizationStore.getState().openPaywall('social_join_requests', 'social');
+          return;
+        }
         const res = await joinOrRequestPlan(model.id, joinNote.trim());
         if (res.outcome === 'requested' && res.request_id && finalVoice && user) {
           await uploadVoiceJoinNote(
@@ -622,6 +645,9 @@ export default function PlanDetailScreen() {
               </Text>
             </Card>
           ) : null}
+
+          {/* Host Plan Insights & Boost */}
+          {model.isHost ? <PlanInsightsCard planId={model.id} mode="social" /> : null}
 
           {/* Post-Plan Experience & Rating (for joined participants or host) */}
           {(model.isJoined || model.isHost) ? (

@@ -13,6 +13,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Avatar, Badge, Button, Card, Chip, EmptyState, Screen } from '../../../src/components/ui';
+import { PlanInsightsCard } from '../../../src/components/PlanInsightsCard';
+import { useMonetizationStore } from '../../../src/store/monetizationStore';
 import {
   VoicePlayer,
   VoiceRecorder,
@@ -142,6 +144,12 @@ export default function DatePlanDetailScreen() {
     : evaluateDateCompatibility({ plan, creator, viewer: me, blockedPairs });
 
   const handleSendInterest = async () => {
+    const quotaCheck = useMonetizationStore.getState().checkQuota('date_interests');
+    if (!quotaCheck.allowed) {
+      setIntroSheetOpen(false);
+      useMonetizationStore.getState().openPaywall('date_interests', 'date');
+      return;
+    }
     let finalVoice = voiceNote;
     if (recorderRef.current?.isRecording()) {
       finalVoice = await recorderRef.current.stopAndCapture();
@@ -160,6 +168,12 @@ export default function DatePlanDetailScreen() {
       Alert.alert('Cannot send interest', res.error);
       return;
     }
+    useMonetizationStore.getState().consumeQuota(
+      'date_interests',
+      `date-int-${me.userId}-${plan.id}`,
+      plan.id
+    );
+    useMonetizationStore.getState().recordPlanEvent(plan.id, 'interests');
     setIntroSheetOpen(false);
     setSelectedIcebreaker(null);
     setIntroText('');
@@ -466,7 +480,8 @@ export default function DatePlanDetailScreen() {
         </Card>
       ) : null}
 
-      {/* Host Incoming Requests & Manage Controls */}
+      {/* Host Plan Insights & Boost + Incoming Requests */}
+      {isHost ? <PlanInsightsCard planId={plan.id} mode="date" /> : null}
       {isHost ? (
         <Card style={{ gap: spacing.md }}>
           <Text style={[typography.h2, { color: theme.text }]}>

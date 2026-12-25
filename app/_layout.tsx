@@ -25,6 +25,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorBoundary } from '../src/components/ui';
 import { AppShell } from '../src/components/AppShell';
 import { ModeSwitcherModal } from '../src/components/ModeSwitcher';
+import { QuotaPaywallModal } from '../src/components/QuotaPaywallModal';
 import { BackButton } from '../src/components/BackButton';
 import { isSupabaseConfigured, supabase } from '../src/lib/supabase';
 import { fetchMyProfileAndRole } from '../src/services/authService';
@@ -34,6 +35,7 @@ import { useDemoStore } from '../src/store/demoStore';
 import { useModeStore } from '../src/store/modeStore';
 import { useOutseeStore } from '../src/store/outseeStore';
 import { useDateStore } from '../src/store/dateStore';
+import { useMonetizationStore } from '../src/store/monetizationStore';
 import { useTheme, useThemeStore } from '../src/store/themeStore';
 
 const queryClient = new QueryClient({
@@ -109,6 +111,8 @@ function ThemedStack() {
   const hydrateOutsee = useOutseeStore((s) => s.hydrate);
   const dateHydrated = useDateStore((s) => s.hydrated);
   const hydrateDate = useDateStore((s) => s.hydrate);
+  const monHydrated = useMonetizationStore((s) => s.hydrated);
+  const hydrateMon = useMonetizationStore((s) => s.hydrate);
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     PlayfairDisplay_500Medium,
@@ -129,9 +133,10 @@ function ThemedStack() {
     hydrateDemo();
     hydrateOutsee();
     hydrateDate();
-  }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee, hydrateDate]);
+    hydrateMon();
+  }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee, hydrateDate, hydrateMon]);
 
-  if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || !dateHydrated || (!fontsLoaded && !fontError)) {
+  if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || !dateHydrated || !monHydrated || (!fontsLoaded && !fontError)) {
     return null;
   }
 
@@ -180,12 +185,15 @@ function ThemedStack() {
           <Stack.Screen name="profile/preview" options={{ title: 'Profile Preview', headerShown: false }} />
           <Stack.Screen name="friends" options={{ title: 'Friends & Companions' }} />
           <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="plus/index" options={{ title: 'OUTSY Plus', headerShown: false }} />
+          <Stack.Screen name="plus/manage" options={{ title: 'Subscription' }} />
           <Stack.Screen name="safety" options={{ title: 'Safety Centre' }} />
           <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
           <Stack.Screen name="admin/index" options={{ title: 'Admin Console' }} />
         </Stack>
       </AppShell>
       <ModeSwitcherModal />
+      <QuotaPaywallModal />
     </View>
   );
 }

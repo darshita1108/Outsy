@@ -563,6 +563,12 @@ export default function ProfileTabScreen() {
         </View>
 
         <AccountRow
+          icon="sparkles-outline"
+          label="OUTSY Plus & Subscription"
+          sub="Manage plan limits, Travel Mode, Boosts & billing"
+          onPress={() => router.push('/plus' as never)}
+        />
+        <AccountRow
           icon="notifications-outline"
           label="Notification settings"
           sub="Push alerts, DMs, join requests & reminders"

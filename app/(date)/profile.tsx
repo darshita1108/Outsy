@@ -149,6 +149,12 @@ export default function DateProfileScreen() {
           onChange={(v) => dateStore.updatePrefs({ discloseIntention: v })}
         />
         <Button
+          title="OUTSY Plus & Subscription"
+          variant="outline"
+          icon="sparkles-outline"
+          onPress={() => router.push('/plus' as never)}
+        />
+        <Button
           title="Safety Centre & Guidelines"
           variant="outline"
           icon="shield-checkmark-outline"

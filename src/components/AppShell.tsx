@@ -65,22 +65,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const toggleDemo = useDemoStore((s) => s.toggle);
   const outseeCity = useOutseeStore((s) => s.city);
 
-  // Sync mode indicator if user lands directly on a Date route
+  // Sync mode indicator strictly when pathname changes into a Date or Social root tab
   const isDateRoute =
     pathname === '/discover' ||
     pathname === '/likes' ||
     pathname === '/matches' ||
+    pathname === '/chats' ||
     pathname.startsWith('/date/') ||
     pathname.startsWith('/(date)');
-  const visualMode = isDateRoute ? 'date' : activeMode;
+  const isSocialTabRoute =
+    pathname === '/explore' ||
+    pathname === '/interested' ||
+    pathname === '/my-plans' ||
+    pathname === '/inbox' ||
+    pathname === '/create' ||
+    pathname.startsWith('/(tabs)');
+  const visualMode = isDateRoute ? 'date' : isSocialTabRoute ? 'social' : activeMode;
   const mood = MODE_ACCENTS[visualMode];
   const activeCity = outseeCity || location.city || profile?.city || 'Pune';
 
   React.useEffect(() => {
     if (isDateRoute && activeMode !== 'date') {
       setActiveModeLocal('date');
+    } else if (isSocialTabRoute && activeMode !== 'social') {
+      setActiveModeLocal('social');
     }
-  }, [isDateRoute, activeMode, setActiveModeLocal]);
+    // Intentionally depend on pathname/route flags (not activeMode) so explicit user switches never fight the current route before navigation completes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDateRoute, isSocialTabRoute]);
 
   if (!showSidebar) {
     return <View style={{ flex: 1, backgroundColor: theme.background }}>{children}</View>;

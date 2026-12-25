@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { MODE_ACCENTS, useModeStore, type AppMode } from '../store/modeStore';
 import { useAuthStore } from '../store/authStore';
 import { useOutseeStore } from '../store/outseeStore';
+import { useDateStore } from '../store/dateStore';
 import { useTheme } from '../store/themeStore';
 import { radius, shadows, spacing, typography } from '../theme/tokens';
 
@@ -24,21 +25,24 @@ export function useSwitchMode() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const setMode = useModeStore((s) => s.setMode);
+  const setActiveModeLocal = useModeStore((s) => s.setActiveModeLocal);
   const closeSheet = useModeStore((s) => s.closeSheet);
-  const dateOnboardingCompleted = useOutseeStore((s) => s.dateOnboardingCompleted);
+  const outseeDateDone = useOutseeStore((s) => s.dateOnboardingCompleted);
+  const dateStoreDone = useDateStore((s) => s.prefs.onboardingCompleted);
 
-  return async (next: AppMode) => {
+  return (next: AppMode) => {
     closeSheet();
-    if (next === 'date' && !dateOnboardingCompleted) {
+    if (next === 'date' && !(outseeDateDone || dateStoreDone)) {
       router.push('/date-onboarding');
       return;
     }
-    await setMode(next, user?.id);
+    setActiveModeLocal(next);
     if (next === 'date') {
-      router.push('/(date)/discover');
+      router.replace('/(date)/discover');
     } else {
-      router.push('/(tabs)/explore');
+      router.replace('/(tabs)/explore');
     }
+    void setMode(next, user?.id);
   };
 }
 
@@ -191,7 +195,7 @@ export function ModeSwitcherModal() {
     <Modal
       visible={sheetOpen}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={closeSheet}
       statusBarTranslucent
     >

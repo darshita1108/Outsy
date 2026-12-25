@@ -1,0 +1,563 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { format } from 'date-fns';
+import { Avatar, Badge, Button, Card, Chip, EmptyState, Screen } from '../../../src/components/ui';
+import { DEMO_DATE_PLANS, DEMO_DATE_USERS } from '../../../src/data/dateDemoData';
+import {
+  DATING_INTENTION_LABELS,
+  evaluateDateCompatibility,
+  makeBlockPairKey,
+} from '../../../src/lib/dateCompatibility';
+import { getActiveDateUserProfile } from '../../../src/lib/dateUserHelper';
+import { resolveImageSource } from '../../../src/lib/imageSource';
+import { computeSharedInterests } from '../../../src/lib/profileCompletion';
+import { sharePlan } from '../../../src/lib/share';
+import { Alert } from '../../../src/lib/alert';
+import { useAuthStore } from '../../../src/store/authStore';
+import { useDateStore } from '../../../src/store/dateStore';
+import { useOutseeStore } from '../../../src/store/outseeStore';
+import { useTheme } from '../../../src/store/themeStore';
+import { radius, spacing, typography } from '../../../src/theme/tokens';
+
+const REPORT_REASONS = [
+  'Inappropriate behavior',
+  'Fake profile',
+  'Harassment',
+  'Spam',
+  'Unsafe activity',
+  'Other',
+];
+
+export default function DatePlanDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const theme = useTheme();
+  const { user, profile } = useAuthStore();
+  const outsee = useOutseeStore();
+  const dateStore = useDateStore();
+
+  const [introSheetOpen, setIntroSheetOpen] = useState(false);
+  const [introText, setIntroText] = useState('');
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportNote, setReportNote] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((c) => (c === msg ? null : c)), 2500);
+  };
+
+  const me = useMemo(
+    () =>
+      getActiveDateUserProfile({
+        authUserId: user?.id,
+        profile,
+        outsee,
+        datePrefs: dateStore.prefs,
+      }),
+    [user?.id, profile, outsee, dateStore.prefs]
+  );
+
+  const plan = useMemo(
+    () =>
+      (id ? dateStore.createdPlans[id] : undefined) ??
+      DEMO_DATE_PLANS.find((p) => p.id === id) ??
+      null,
+    [id, dateStore.createdPlans]
+  );
+
+  if (!plan) {
+    return (
+      <Screen scroll maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+        <EmptyState
+          icon="heart-dislike-outline"
+          title="Date plan not found"
+          message="This Date plan may have expired or been removed."
+          actionLabel="Back to Date Discover"
+          onAction={() => router.replace('/(date)/discover')}
+        />
+      </Screen>
+    );
+  }
+
+  const creator = DEMO_DATE_USERS[plan.creatorId] ?? {
+    ...me,
+    userId: plan.creatorId,
+    displayName: plan.creatorName,
+    age: plan.creatorAge,
+    bio: '',
+    interests: plan.creatorInterests,
+    verified: plan.creatorVerified,
+  };
+
+  const isHost = plan.creatorId === me.userId;
+  const isSaved = dateStore.savedPlanIds.includes(plan.id);
+  const blockedPairs = new Set(outsee.blockedHostIds.map((bid) => makeBlockPairKey(me.userId, bid)));
+  const isBlocked = blockedPairs.has(makeBlockPairKey(me.userId, plan.creatorId));
+
+  const myInterest = Object.values(dateStore.interests).find(
+    (i) => i.planId === plan.id && i.senderId === me.userId && i.status !== 'withdrawn'
+  );
+  const incomingInterests = Object.values(dateStore.interests).filter(
+    (i) => i.planId === plan.id && i.creatorId === me.userId
+  );
+  const confirmation = dateStore.confirmations[plan.id] ?? null;
+  const linkedConv = Object.values(dateStore.conversations).find((c) => c.planId === plan.id) ?? null;
+
+  const shared = computeSharedInterests(me.interests, plan.creatorInterests);
+  const compat = isHost
+    ? { compatible: true, reasons: [], distanceKm: null }
+    : evaluateDateCompatibility({ plan, creator, viewer: me, blockedPairs });
+
+  const handleSendInterest = () => {
+    const res = dateStore.sendDateInterest({
+      plan,
+      creator,
+      sender: me,
+      introductionMessage: introText,
+      blockedIds: outsee.blockedHostIds,
+    });
+    if (!res.ok) {
+      Alert.alert('Cannot send interest', res.error);
+      return;
+    }
+    setIntroSheetOpen(false);
+    setIntroText('');
+    flash('Date interest sent!');
+  };
+
+  const handleConfirm = () => {
+    const res = dateStore.confirmDate({ planId: plan.id, actorId: me.userId });
+    if (!res.ok) {
+      Alert.alert('Could not confirm', res.error);
+      return;
+    }
+    if (res.status === 'confirmed' && res.conversationId) {
+      flash('Date confirmed! Private chat unlocked.');
+      router.push(`/date/chat/${res.conversationId}` as never);
+    } else {
+      flash('Confirmed! Waiting for the other person.');
+    }
+  };
+
+  return (
+    <Screen scroll maxWidth={680} contentContainerStyle={styles.container}>
+      {/* Hero Image + Floating Header */}
+      <View style={styles.heroWrap}>
+        <Image source={resolveImageSource(plan.coverImageUrl)} style={styles.heroImg} resizeMode="cover" />
+        <View style={styles.heroTopBar}>
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(date)/discover'))}
+            style={styles.heroIconBtn}
+          >
+            <Ionicons name="arrow-back" size={20} color="#FAF6F1" />
+          </Pressable>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={async () => {
+                const r = await sharePlan({
+                  id: plan.id,
+                  title: plan.title,
+                  city: plan.city,
+                  venue_name: plan.area,
+                  starts_at: plan.startsAt,
+                });
+                if (r === 'copied') flash('Plan link copied!');
+              }}
+              style={styles.heroIconBtn}
+            >
+              <Ionicons name="share-outline" size={18} color="#FAF6F1" />
+            </Pressable>
+            {!isHost ? (
+              <Pressable
+                onPress={() => {
+                  const saved = dateStore.toggleSavePlan(plan.id);
+                  flash(saved ? 'Saved to Interested (no request sent)' : 'Removed from Saved');
+                }}
+                style={styles.heroIconBtn}
+              >
+                <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={18} color={isSaved ? '#E7795D' : '#FAF6F1'} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </View>
+
+      {toast ? (
+        <View style={[styles.toastPill, { backgroundColor: theme.sage }]}>
+          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+          <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.wrap}>
+        <Badge label={`${plan.categoryName} · 1-to-1`} tone="accent" />
+        <Badge
+          label={plan.status === 'cancelled' ? 'Cancelled' : plan.status === 'filled' ? 'Confirmed' : '1 spot open'}
+          tone={plan.status === 'cancelled' ? 'error' : plan.status === 'filled' ? 'success' : 'neutral'}
+        />
+        {plan.discloseIntention && plan.intentionOverride ? (
+          <Badge label={DATING_INTENTION_LABELS[plan.intentionOverride]} tone="neutral" />
+        ) : null}
+      </View>
+
+      <Text style={[typography.display, { color: theme.text }]}>{plan.title}</Text>
+
+      <Card style={{ gap: spacing.sm }}>
+        <InfoRow icon="calendar-outline" text={format(new Date(plan.startsAt), 'EEEE, d MMM · h:mm a')} />
+        <InfoRow
+          icon="location-outline"
+          text={`${plan.area}, ${plan.city}${compat.distanceKm != null ? ` · ${compat.distanceKm} km away` : ''}`}
+        />
+        <InfoRow icon="wallet-outline" text={`${plan.budgetLabel} per person`} />
+      </Card>
+
+      {plan.description ? (
+        <Card style={{ gap: 6 }}>
+          <Text style={[typography.h2, { color: theme.text }]}>About this date</Text>
+          <Text style={[typography.body, { color: theme.textSecondary, lineHeight: 22 }]}>
+            {plan.description}
+          </Text>
+        </Card>
+      ) : null}
+
+      {/* Host Preview Card */}
+      <Card style={{ gap: spacing.sm }}>
+        <Text style={[typography.micro, { color: theme.textMuted }]}>HOSTED BY</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Avatar uri={plan.creatorAvatarUrl} name={plan.creatorName} size={52} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Text style={[typography.h2, { color: theme.text }]}>
+                {plan.creatorName}
+                {plan.creatorAge ? `, ${plan.creatorAge}` : ''}
+              </Text>
+              {plan.creatorVerified ? (
+                <Ionicons name="checkmark-circle" size={16} color={theme.success} />
+              ) : null}
+            </View>
+            {creator.bio ? (
+              <Text style={[typography.caption, { color: theme.textSecondary }]} numberOfLines={2}>
+                {creator.bio}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {shared.length > 0 ? (
+          <View style={{ gap: 6, paddingTop: 4 }}>
+            <Text style={[typography.micro, { color: theme.success }]}>SHARED INTERESTS</Text>
+            <View style={styles.wrap}>
+              {shared.map((s) => (
+                <Badge key={s} label={s} tone="success" />
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </Card>
+
+      {/* Two-Sided Confirmation / Chat Callout */}
+      {confirmation && confirmation.confirmationStatus !== 'cancelled' && (isHost || confirmation.participantB === me.userId) ? (
+        <Card style={[styles.statusCard, { backgroundColor: theme.blush, borderColor: theme.mutedRose }]}>
+          <Text style={[typography.h3, { color: theme.text }]}>
+            {confirmation.confirmationStatus === 'confirmed'
+              ? 'Date confirmed!'
+              : confirmation.confirmationStatus === 'reconfirmation_required'
+              ? 'Please confirm updated details'
+              : 'Mutual confirmation pending'}
+          </Text>
+          <Text style={[typography.caption, { color: theme.textSecondary }]}>
+            {confirmation.confirmationStatus === 'confirmed'
+              ? 'Both of you confirmed. Your private 1:1 Date chat is open.'
+              : 'Both people must confirm before the private Date chat opens.'}
+          </Text>
+          {confirmation.confirmationStatus === 'confirmed' && linkedConv ? (
+            <Button
+              title="Open private Date chat"
+              icon="chatbubble-outline"
+              onPress={() => router.push(`/date/chat/${linkedConv.id}` as never)}
+            />
+          ) : (
+            <Button title="Confirm Date" onPress={handleConfirm} />
+          )}
+        </Card>
+      ) : null}
+
+      {/* Guest Actions */}
+      {!isHost && !isBlocked ? (
+        <Card style={{ gap: spacing.sm }}>
+          {myInterest?.status === 'pending' ? (
+            <>
+              <Badge label="Interest Sent · Pending" tone="warning" />
+              <Text style={[typography.caption, { color: theme.textMuted }]}>
+                Waiting for {plan.creatorName} to review your interest. Private chat opens only after mutual confirmation.
+              </Text>
+              <Button
+                title="Withdraw interest"
+                variant="outline"
+                onPress={() => {
+                  dateStore.withdrawDateInterest(myInterest.id, me.userId);
+                  flash('Interest withdrawn');
+                }}
+              />
+            </>
+          ) : myInterest?.status === 'confirmed' && linkedConv ? (
+            <Button
+              title="Open private Date chat"
+              size="lg"
+              icon="chatbubble-outline"
+              onPress={() => router.push(`/date/chat/${linkedConv.id}` as never)}
+            />
+          ) : plan.status === 'active' && !myInterest ? (
+            <>
+              <Button
+                title="Send Date Interest"
+                size="lg"
+                icon="heart"
+                onPress={() => setIntroSheetOpen(true)}
+              />
+              <Button
+                title={isSaved ? 'Saved to Interested' : 'Save for later (no request)'}
+                variant="outline"
+                icon={isSaved ? 'bookmark' : 'bookmark-outline'}
+                onPress={() => {
+                  const s = dateStore.toggleSavePlan(plan.id);
+                  flash(s ? 'Saved to Interested' : 'Removed from Saved');
+                }}
+              />
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {/* Host Incoming Requests & Manage Controls */}
+      {isHost ? (
+        <Card style={{ gap: spacing.md }}>
+          <Text style={[typography.h2, { color: theme.text }]}>
+            Received Interests ({incomingInterests.length})
+          </Text>
+          {incomingInterests.length === 0 ? (
+            <Text style={[typography.caption, { color: theme.textMuted }]}>
+              No one has sent interest yet. Saving a plan doesn&apos;t appear here.
+            </Text>
+          ) : (
+            incomingInterests.map((req) => (
+              <View key={req.id} style={[styles.reqRow, { borderTopColor: theme.border }]}>
+                <Avatar uri={req.senderAvatarUrl} name={req.senderName} size={42} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[typography.bodyStrong, { color: theme.text }]}>
+                    {req.senderName}
+                    {req.senderAge ? `, ${req.senderAge}` : ''}
+                  </Text>
+                  {req.introductionMessage ? (
+                    <Text style={[typography.caption, { color: theme.textSecondary }]}>
+                      &ldquo;{req.introductionMessage}&rdquo;
+                    </Text>
+                  ) : null}
+                  <Badge label={req.status.replace(/_/g, ' ')} tone="neutral" />
+                </View>
+                {req.status === 'pending' ? (
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <Button
+                      title="Decline"
+                      variant="outline"
+                      size="sm"
+                      onPress={() =>
+                        dateStore.respondDateInterest({
+                          interestId: req.id,
+                          actorId: me.userId,
+                          action: 'decline',
+                        })
+                      }
+                    />
+                    <Button
+                      title="Accept"
+                      size="sm"
+                      onPress={() => {
+                        const r = dateStore.respondDateInterest({
+                          interestId: req.id,
+                          actorId: me.userId,
+                          action: 'accept',
+                        });
+                        if (!r.ok) Alert.alert('Cannot accept', r.error);
+                        else flash('Accepted! Awaiting their confirmation.');
+                      }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))
+          )}
+          {plan.status !== 'cancelled' ? (
+            <Button
+              title="Cancel Date Plan"
+              variant="danger"
+              onPress={() =>
+                Alert.alert('Cancel this Date plan?', 'Any pending or confirmed connection will be notified.', [
+                  { text: 'Keep plan', style: 'cancel' },
+                  {
+                    text: 'Cancel plan',
+                    style: 'destructive',
+                    onPress: () => {
+                      dateStore.cancelDatePlan(plan.id, me.userId);
+                      flash('Date plan cancelled');
+                    },
+                  },
+                ])
+              }
+            />
+          ) : null}
+        </Card>
+      ) : null}
+
+      {/* Safety Row */}
+      {!isHost ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, paddingVertical: 8 }}>
+          <Pressable onPress={() => setReportOpen(true)}>
+            <Text style={[typography.caption, { color: theme.textMuted }]}>Report Plan</Text>
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              Alert.alert('Block user?', 'They will be removed from both Date and Social modes.', [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Block',
+                  style: 'destructive',
+                  onPress: () => {
+                    outsee.blockHostLocal(plan.creatorId);
+                    router.replace('/(date)/discover');
+                  },
+                },
+              ])
+            }
+          >
+            <Text style={[typography.caption, { color: theme.error }]}>Block User</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* Send Interest Sheet */}
+      <Modal visible={introSheetOpen} transparent animationType="fade" onRequestClose={() => setIntroSheetOpen(false)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: theme.overlay }]} onPress={() => setIntroSheetOpen(false)}>
+          <Pressable onPress={(e) => e.stopPropagation()} style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[typography.h1, { color: theme.text }]}>Send Date Interest</Text>
+            <Text style={[typography.caption, { color: theme.textMuted }]}>
+              Add a short note for {plan.creatorName} (optional). Sending interest never opens a chat automatically.
+            </Text>
+            <TextInput
+              value={introText}
+              onChangeText={setIntroText}
+              placeholder="Hey! I'd love to join this date plan."
+              placeholderTextColor={theme.textMuted}
+              multiline
+              style={[styles.inputBox, { color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong }]}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Cancel" variant="outline" onPress={() => setIntroSheetOpen(false)} style={{ flex: 1 }} />
+              <Button title="Send Interest" onPress={handleSendInterest} style={{ flex: 1.5 }} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Report Modal */}
+      <Modal visible={reportOpen} transparent animationType="fade" onRequestClose={() => setReportOpen(false)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: theme.overlay }]} onPress={() => setReportOpen(false)}>
+          <Pressable onPress={(e) => e.stopPropagation()} style={[styles.sheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Text style={[typography.h2, { color: theme.text }]}>Report this Date plan</Text>
+            <View style={styles.wrap}>
+              {REPORT_REASONS.map((r) => (
+                <Chip key={r} label={r} selected={reportReason === r} onPress={() => setReportReason(r)} />
+              ))}
+            </View>
+            <TextInput
+              value={reportNote}
+              onChangeText={setReportNote}
+              placeholder="Optional details for our safety team..."
+              placeholderTextColor={theme.textMuted}
+              multiline
+              style={[styles.inputBox, { color: theme.text, backgroundColor: theme.surfaceMuted, borderColor: theme.borderStrong }]}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Cancel" variant="outline" onPress={() => setReportOpen(false)} style={{ flex: 1 }} />
+              <Button
+                title="Submit Report"
+                variant="danger"
+                onPress={() => {
+                  dateStore.submitDateReport({
+                    reporterId: me.userId,
+                    targetType: 'plan',
+                    targetId: plan.id,
+                    reason: reportReason,
+                    description: reportNote.trim(),
+                  });
+                  setReportOpen(false);
+                  setReportNote('');
+                  flash('Report submitted. Thank you for keeping OUTSY safe.');
+                }}
+                style={{ flex: 1.5 }}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </Screen>
+  );
+}
+
+function InfoRow({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text: string }) {
+  const theme = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Ionicons name={icon} size={17} color={theme.textMuted} />
+      <Text style={[typography.body, { color: theme.text }]}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: spacing.md, paddingBottom: 72 },
+  heroWrap: { position: 'relative', borderRadius: radius.xl, overflow: 'hidden' },
+  heroImg: { width: '100%', height: 290 },
+  heroTopBar: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  heroIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(20, 18, 17, 0.56)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toastPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  statusCard: { gap: spacing.sm, borderWidth: 1 },
+  reqRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: spacing.sm, borderTopWidth: 1 },
+  backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },
+  sheet: { width: '100%', maxWidth: 420, borderRadius: radius.xl, borderWidth: 1, padding: spacing.xl, gap: spacing.md },
+  inputBox: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md, minHeight: 84, textAlignVertical: 'top', ...typography.body },
+});

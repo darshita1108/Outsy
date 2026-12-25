@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Chip, EmptyState, Input, Screen } from '../src/components/ui';
@@ -7,10 +7,21 @@ import { AgeRangeSlider } from '../src/components/AgeRangeSlider';
 import { OUTSY_HERO_IMAGES } from '../src/data/demoData';
 import { resolveImageSource } from '../src/lib/imageSource';
 import {
-  upsertDatePreferences,
-  upsertDateProfile,
-} from '../src/services/dateService';
+  ATTRACTION_LABELS,
+  DATE_DISTANCE_OPTIONS,
+  DATE_PLAN_CATEGORIES,
+  DATE_PROMPTS,
+  DATING_INTENTION_LABELS,
+  GENDER_IDENTITY_LABELS,
+  validateDateAgeRange,
+  type AttractionOption,
+  type DatingIntention,
+  type GenderIdentity,
+} from '../src/lib/dateCompatibility';
+import { calculateAgeFromDob } from '../src/lib/profileCompletion';
+import { saveDatePreferencesLive } from '../src/services/datePlanService';
 import { useAuthStore } from '../src/store/authStore';
+import { useDateStore } from '../src/store/dateStore';
 import { useModeStore } from '../src/store/modeStore';
 import { useOutseeStore } from '../src/store/outseeStore';
 import { useTheme } from '../src/store/themeStore';
@@ -18,48 +29,64 @@ import { isSupabaseConfigured, normalizeError, supabase } from '../src/lib/supab
 import { fontFamilies, radius, spacing, typography } from '../src/theme/tokens';
 import { showAlert } from '../src/lib/alert';
 
-const INTENTIONS = [
-  { key: 'long_term', label: 'Long-term relationship' },
-  { key: 'meaningful_connection', label: 'Meaningful connection' },
-  { key: 'short_term_open', label: 'Short-term, open to long' },
-  { key: 'figuring_out', label: 'Still figuring it out' },
-  { key: 'casual', label: 'Keep it casual' },
-] as const;
+const INTENTION_KEYS: DatingIntention[] = [
+  'serious',
+  'long_term',
+  'casual',
+  'exploring',
+  'open',
+  'not_sure',
+];
 
-const INTERESTED_OPTIONS = ['woman', 'man', 'non_binary', 'everyone'] as const;
+const GENDER_KEYS: GenderIdentity[] = ['woman', 'man', 'non_binary', 'prefer_not_to_say'];
+const ATTRACTION_KEYS: AttractionOption[] = ['woman', 'man', 'non_binary', 'everyone'];
 
 export default function DateOnboardingScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { user, profile, setProfile } = useAuthStore();
+  const outsee = useOutseeStore();
   const setModeLocal = useModeStore((s) => s.setActiveModeLocal);
-  const saveDateSetup = useOutseeStore((s) => s.saveDateSetup);
-  const existing = useOutseeStore((s) => s.datePreferences);
+  const existing = useDateStore((s) => s.prefs);
+  const updatePrefs = useDateStore((s) => s.updatePrefs);
 
-  const age = profile?.birth_year ? new Date().getFullYear() - profile.birth_year : null;
+  const dobAge = calculateAgeFromDob(outsee.richProfile.dateOfBirth);
+  const age =
+    dobAge ?? (profile?.birth_year ? new Date().getFullYear() - profile.birth_year : null);
 
-  // Short progressive 3-step Date setup:
-  // 0: Intro ("Welcome to Date mode.")
-  // 1: Intention & Preferences
-  // 2: Bio (optional) & Finish
-  const [step, setStep] = useState(0);
-  const [intentions, setIntentions] = useState<
-    'long_term' | 'short_term_open' | 'figuring_out' | 'casual' | 'meaningful_connection'
-  >(existing?.intention ?? 'meaningful_connection');
-  const [interestedIn, setInterestedIn] = useState<string[]>(existing?.interestedIn ?? ['everyone']);
-  const [minAge, setMinAge] = useState(String(existing?.minAge ?? 21));
-  const [maxAge, setMaxAge] = useState(String(existing?.maxAge ?? 34));
-  const [maxDist, setMaxDist] = useState(String(existing?.maxDistanceKm ?? 25));
-  const [bio, setBio] = useState(existing?.bio ?? '');
+  // 6-step progressive setup matching spec:
+  // 0: Intro | 1: Looking for | 2: Identity & Attraction | 3: Age Range
+  // 4: Distance | 5: Optional prompts/activities | 6: Review & Finish
+  const [step, setStep] = useState(existing.onboardingCompleted ? 1 : 0);
+  const [datingIntentions, setDatingIntentions] = useState<DatingIntention[]>(
+    existing.datingIntentions.length ? existing.datingIntentions : ['long_term', 'exploring']
+  );
+  const [openToIntentions, setOpenToIntentions] = useState<DatingIntention[]>(
+    existing.openToIntentions ?? []
+  );
+  const [discloseIntention, setDiscloseIntention] = useState(existing.discloseIntention);
+  const [genderIdentity, setGenderIdentity] = useState<GenderIdentity>(existing.genderIdentity);
+  const [interestedIn, setInterestedIn] = useState<AttractionOption[]>(
+    existing.interestedIn.length ? existing.interestedIn : ['everyone']
+  );
+  const [optionalOrientation, setOptionalOrientation] = useState(existing.optionalOrientationLabel);
+  const [minAge, setMinAge] = useState(existing.preferredMinAge || 21);
+  const [maxAge, setMaxAge] = useState(existing.preferredMaxAge || 35);
+  const [maxDistanceKm, setMaxDistanceKm] = useState(existing.preferredDistanceKm || 25);
+  const [activities, setActivities] = useState<string[]>(existing.preferredActivities ?? []);
+  const [idealFirstDate, setIdealFirstDate] = useState(existing.idealFirstDate ?? '');
+  const [promptQ, setPromptQ] = useState<string>(existing.prompts?.[0]?.question ?? DATE_PROMPTS[0]);
+  const [promptA, setPromptA] = useState(existing.prompts?.[0]?.answer ?? '');
   const [saving, setSaving] = useState(false);
 
+  // Strict 18+ gate
   if (age !== null && age < 18) {
     return (
       <Screen scroll maxWidth={500} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}>
         <EmptyState
           icon="shield-outline"
           title="18+ only"
-          message="Date mode is restricted to adults aged 18 or older. Your Social account remains available."
+          message="Date mode is strictly restricted to adults aged 18 or older. Your Social account remains fully available."
           actionLabel="Back to Social"
           onAction={() => {
             setModeLocal('social');
@@ -70,38 +97,81 @@ export default function DateOnboardingScreen() {
     );
   }
 
+  const toggleIntention = (key: DatingIntention) => {
+    setDatingIntentions((prev) =>
+      prev.includes(key) ? (prev.length > 1 ? prev.filter((x) => x !== key) : prev) : [...prev, key]
+    );
+  };
+
+  const toggleAttraction = (key: AttractionOption) => {
+    setInterestedIn((prev) => {
+      if (key === 'everyone') return ['everyone'];
+      const withoutEveryone = prev.filter((x) => x !== 'everyone');
+      if (withoutEveryone.includes(key)) {
+        const next = withoutEveryone.filter((x) => x !== key);
+        return next.length ? next : ['everyone'];
+      }
+      return [...withoutEveryone, key];
+    });
+  };
+
   const handleSave = async () => {
-    const min = Math.max(18, Number(minAge) || 18);
-    const max = Math.max(min, Math.min(100, Number(maxAge) || 34));
-    const dist = Math.max(1, Math.min(200, Number(maxDist) || 25));
+    const validAge = validateDateAgeRange(minAge, maxAge);
+    if (!validAge.ok) {
+      showAlert('Invalid age range', validAge.error);
+      setStep(3);
+      return;
+    }
+
+    const prompts = promptA.trim() ? [{ question: promptQ, answer: promptA.trim() }] : [];
     setSaving(true);
     try {
-      saveDateSetup({
-        displayName: profile?.full_name || 'You',
-        bio: bio.trim(),
-        intention: intentions,
-        interestedIn: interestedIn.length ? interestedIn : ['everyone'],
-        minAge: min,
-        maxAge: max,
-        maxDistanceKm: dist,
+      updatePrefs({
+        onboardingCompleted: true,
+        dateModeStatus: 'active',
+        datingIntentions,
+        openToIntentions,
+        discloseIntention,
+        genderIdentity,
+        interestedIn,
+        optionalOrientationLabel: optionalOrientation.trim(),
+        preferredMinAge: validAge.min,
+        preferredMaxAge: validAge.max,
+        preferredDistanceKm: maxDistanceKm,
+        preferredActivities: activities,
+        idealFirstDate: idealFirstDate.trim(),
+        prompts,
+      });
+
+      // Mirror basic setup in outseeStore so existing mode checks stay in sync
+      outsee.saveDateSetup({
+        displayName: outsee.fullName || profile?.full_name || 'You',
+        bio: idealFirstDate.trim(),
+        intention: 'meaningful_connection',
+        interestedIn,
+        minAge: validAge.min,
+        maxAge: validAge.max,
+        maxDistanceKm,
       });
 
       if (user && isSupabaseConfigured) {
-        await upsertDateProfile(user.id, {
-          display_name: profile?.full_name || 'Member',
-          bio: bio.trim(),
-          intentions,
-          photos: profile?.avatar_url ? [profile.avatar_url] : [],
-          prompts: [],
-          is_active: true,
-          is_paused: false,
-          is_hidden: false,
-        });
-        await upsertDatePreferences(user.id, {
-          interested_in: interestedIn.length ? interestedIn : ['everyone'],
-          min_age: min,
-          max_age: max,
-          max_distance_km: dist,
+        await saveDatePreferencesLive({
+          userId: user.id,
+          genderIdentity,
+          datingIntentions,
+          openToIntentions,
+          interestedIn,
+          minAge: validAge.min,
+          maxAge: validAge.max,
+          maxDistanceKm,
+          preferredActivities: activities,
+          idealFirstDate: idealFirstDate.trim(),
+          discloseIntention,
+          optionalOrientationLabel: optionalOrientation.trim() || null,
+          dateModeStatus: 'active',
+          showAge: existing.showAge,
+          showLocation: existing.showLocation,
+          onboardingCompleted: true,
         });
         await supabase
           .from('profiles')
@@ -113,14 +183,14 @@ export default function DateOnboardingScreen() {
       setModeLocal('date');
       router.replace('/(date)/discover');
     } catch (e) {
-      showAlert('Could not activate Date mode', normalizeError(e));
+      showAlert('Could not save Date preferences', normalizeError(e));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Screen scroll maxWidth={500} contentContainerStyle={styles.container}>
+    <Screen scroll maxWidth={520} contentContainerStyle={styles.container}>
       <View style={styles.topRow}>
         <Pressable
           onPress={() => (step > 0 ? setStep(step - 1) : router.back())}
@@ -133,18 +203,29 @@ export default function DateOnboardingScreen() {
         <View style={{ width: 38 }} />
       </View>
 
-      <View style={styles.progressRow}>
-        {[0, 1, 2].map((i) => (
-          <View
-            key={i}
-            style={[
-              styles.progressBar,
-              { backgroundColor: i <= step ? '#D8A9A7' : theme.border, flex: i === step ? 2 : 1 },
-            ]}
-          />
-        ))}
-      </View>
+      {step > 0 ? (
+        <View style={{ gap: 6, alignItems: 'center' }}>
+          <Text style={[typography.micro, { color: theme.coral }]}>
+            {`0${step} / 06  ·  DATE PREFERENCES`}
+          </Text>
+          <View style={styles.progressRow}>
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <View
+                key={i}
+                style={[
+                  styles.progressBar,
+                  {
+                    backgroundColor: i <= step ? theme.mutedRose : theme.border,
+                    flex: i === step ? 2 : 1,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
 
+      {/* 0. Welcome Intro */}
       {step === 0 ? (
         <View style={styles.section}>
           <Image
@@ -152,15 +233,25 @@ export default function DateOnboardingScreen() {
             style={styles.heroImg}
             resizeMode="cover"
           />
-          <View style={styles.iconPill}>
-            <Ionicons name="heart" size={16} color="#9E4A4B" />
-            <Text style={[typography.micro, { color: '#9E4A4B' }]}>DATE MODE · 18+</Text>
+          <View style={[styles.iconPill, { backgroundColor: theme.blush }]}>
+            <Ionicons name="heart" size={15} color={theme.coral} />
+            <Text style={[typography.micro, { color: theme.text }]}>DATE MODE · 18+ ACTIVITY-FIRST</Text>
           </View>
-          <Text style={[typography.display, { color: theme.text }]}>Welcome to Date mode.</Text>
-          <Text style={[typography.body, { color: theme.textSecondary }]}>
-            Discover experiences and connect with people who are looking for a similar kind of connection. Your Social profile and saved plans stay completely separate.
+          <Text style={[typography.display, { color: theme.text }]}>
+            Meet through real date experiences.
           </Text>
-          <Button title="Continue" size="lg" onPress={() => setStep(1)} />
+          <Text style={[typography.body, { color: theme.textSecondary }]}>
+            No endless profile swiping. Discover 1-to-1 date plans — movies, coffee, dinners, sunset walks — with people who are mutually compatible with you. Your Social profile and plans stay completely separate.
+          </Text>
+          <Card style={{ gap: 6, backgroundColor: theme.surfaceMuted }}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>
+              Reusing from your OUTSY profile
+            </Text>
+            <Text style={[typography.micro, { color: theme.textMuted }]}>
+              {`${outsee.fullName || profile?.full_name || 'Your name'} · ${outsee.city || profile?.city || 'Pune'}${age ? ` · ${age}` : ''} · ${outsee.interests.length} interests`}
+            </Text>
+          </Card>
+          <Button title="Set up Date preferences" size="lg" onPress={() => setStep(1)} />
           <Button
             title="Stay in Social mode"
             variant="ghost"
@@ -172,107 +263,311 @@ export default function DateOnboardingScreen() {
         </View>
       ) : null}
 
+      {/* 1. Dating Intentions */}
       {step === 1 ? (
         <View style={styles.section}>
-          <Text style={[typography.hero, { color: theme.text }]}>Your preferences</Text>
+          <Text style={[typography.hero, { color: theme.text }]}>
+            What kind of connection are you looking for?
+          </Text>
           <Text style={[typography.body, { color: theme.textMuted }]}>
-            You can edit these anytime from your Profile.
+            Select one or more. We only show Date plans from mutually compatible users.
           </Text>
           <Card style={{ gap: spacing.md }}>
-            <Text style={[typography.captionStrong, { color: theme.text }]}>What are you looking for?</Text>
             <View style={styles.wrap}>
-              {INTENTIONS.map((item) => (
+              {INTENTION_KEYS.map((key) => (
                 <Chip
-                  key={item.key}
-                  label={item.label}
-                  selected={intentions === item.key}
-                  onPress={() => setIntentions(item.key)}
+                  key={key}
+                  label={DATING_INTENTION_LABELS[key]}
+                  selected={datingIntentions.includes(key)}
+                  onPress={() => toggleIntention(key)}
                 />
               ))}
             </View>
+            <View style={styles.switchRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>
+                  Show intention on my Date plans
+                </Text>
+                <Text style={[typography.micro, { color: theme.textMuted }]}>
+                  Off keeps your intention private (still used for compatibility).
+                </Text>
+              </View>
+              <Switch value={discloseIntention} onValueChange={setDiscloseIntention} />
+            </View>
           </Card>
 
-          <Card style={{ gap: spacing.md }}>
-            <Text style={[typography.captionStrong, { color: theme.text }]}>Interested in</Text>
+          <Card style={{ gap: spacing.sm }}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>
+              Also open to considering (optional)
+            </Text>
             <View style={styles.wrap}>
-              {INTERESTED_OPTIONS.map((opt) => (
+              {INTENTION_KEYS.filter((k) => !datingIntentions.includes(k)).map((key) => (
                 <Chip
-                  key={opt}
-                  label={opt.replace('_', ' ')}
-                  selected={interestedIn.includes(opt)}
+                  key={`open-${key}`}
+                  label={DATING_INTENTION_LABELS[key]}
+                  selected={openToIntentions.includes(key)}
                   onPress={() =>
-                    setInterestedIn((prev) =>
-                      opt === 'everyone'
-                        ? ['everyone']
-                        : prev.includes(opt)
-                        ? prev.filter((x) => x !== opt)
-                        : [...prev.filter((x) => x !== 'everyone'), opt]
+                    setOpenToIntentions((prev) =>
+                      prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]
                     )
                   }
                 />
               ))}
             </View>
-            <AgeRangeSlider
-              label="Age range"
-              minValue={Math.max(18, Number(minAge) || 21)}
-              maxValue={Math.max(20, Math.min(65, Number(maxAge) || 34))}
-              onChange={(lo, hi) => {
-                setMinAge(String(lo));
-                setMaxAge(String(hi));
-              }}
-            />
-            <View style={{ gap: 8 }}>
-              <Text style={[typography.captionStrong, { color: theme.text }]}>
-                Max distance ({maxDist || '25'} km)
-              </Text>
-              <View style={styles.wrap}>
-                {['5', '10', '25', '50', '100'].map((km) => (
-                  <Chip
-                    key={km}
-                    label={`${km} km`}
-                    selected={maxDist === km}
-                    onPress={() => setMaxDist(km)}
-                  />
-                ))}
-              </View>
+          </Card>
+
+          <NavPair onBack={() => setStep(0)} onNext={() => setStep(2)} />
+        </View>
+      ) : null}
+
+      {/* 2. Gender Identity (separate!) & Attraction Preferences */}
+      {step === 2 ? (
+        <View style={styles.section}>
+          <Text style={[typography.hero, { color: theme.text }]}>Who would you like to meet?</Text>
+          <Text style={[typography.body, { color: theme.textMuted }]}>
+            Your gender identity and who you&apos;d like to meet are kept strictly separate and private.
+          </Text>
+          <Card style={{ gap: spacing.sm }}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>Your gender identity</Text>
+            <View style={styles.wrap}>
+              {GENDER_KEYS.map((key) => (
+                <Chip
+                  key={key}
+                  label={GENDER_IDENTITY_LABELS[key]}
+                  selected={genderIdentity === key}
+                  onPress={() => setGenderIdentity(key)}
+                />
+              ))}
             </View>
           </Card>
 
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Back" variant="outline" size="lg" onPress={() => setStep(0)} style={{ flex: 1 }} />
-            <Button title="Continue" size="lg" onPress={() => setStep(2)} style={{ flex: 1.5 }} />
-          </View>
+          <Card style={{ gap: spacing.sm }}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>
+              I would like to meet (select one or more)
+            </Text>
+            <View style={styles.wrap}>
+              {ATTRACTION_KEYS.map((key) => (
+                <Chip
+                  key={key}
+                  label={ATTRACTION_LABELS[key]}
+                  selected={interestedIn.includes(key)}
+                  onPress={() => toggleAttraction(key)}
+                />
+              ))}
+            </View>
+            <Text style={[typography.micro, { color: theme.textMuted }]}>
+              Strictly private — never shown on your public profile or APIs.
+            </Text>
+          </Card>
+
+          <Card style={{ gap: spacing.sm }}>
+            <Input
+              label="Optional self-description (strictly private)"
+              placeholder="Only if you'd like to share"
+              value={optionalOrientation}
+              onChangeText={setOptionalOrientation}
+              hint="Never required and never inferred."
+            />
+          </Card>
+
+          <NavPair onBack={() => setStep(1)} onNext={() => setStep(3)} />
         </View>
       ) : null}
 
-      {step === 2 ? (
+      {/* 3. Preferred Age Range (18+) */}
+      {step === 3 ? (
         <View style={styles.section}>
-          <Text style={[typography.hero, { color: theme.text }]}>Almost ready</Text>
+          <Text style={[typography.hero, { color: theme.text }]}>
+            What age range would you prefer?
+          </Text>
           <Text style={[typography.body, { color: theme.textMuted }]}>
-            Add a short intro line if you like — totally optional.
+            Date mode is strictly 18+. Both people must fall within each other&apos;s range.
           </Text>
           <Card style={{ gap: spacing.md }}>
+            <AgeRangeSlider
+              label="Preferred age range"
+              minValue={minAge}
+              maxValue={maxAge}
+              onChange={(lo, hi) => {
+                setMinAge(lo);
+                setMaxAge(hi);
+              }}
+            />
+          </Card>
+          <NavPair onBack={() => setStep(2)} onNext={() => setStep(4)} />
+        </View>
+      ) : null}
+
+      {/* 4. Distance Preference */}
+      {step === 4 ? (
+        <View style={styles.section}>
+          <Text style={[typography.hero, { color: theme.text }]}>
+            How far are you comfortable travelling?
+          </Text>
+          <Text style={[typography.body, { color: theme.textMuted }]}>
+            We only use approximate distances — never exact home coordinates.
+          </Text>
+          <Card style={{ gap: spacing.md }}>
+            <View style={styles.wrap}>
+              {DATE_DISTANCE_OPTIONS.map((km) => (
+                <Chip
+                  key={km}
+                  label={km === 100 ? 'Anywhere in my city' : `Within ${km} km`}
+                  selected={maxDistanceKm === km}
+                  onPress={() => setMaxDistanceKm(km)}
+                />
+              ))}
+            </View>
+          </Card>
+          <NavPair onBack={() => setStep(3)} onNext={() => setStep(5)} />
+        </View>
+      ) : null}
+
+      {/* 5. Optional Profile Prompts & Activities */}
+      {step === 5 ? (
+        <View style={styles.section}>
+          <Text style={[typography.hero, { color: theme.text }]}>Personalize your Date vibe</Text>
+          <Text style={[typography.body, { color: theme.textMuted }]}>
+            Completely optional — skip anytime or edit later from Profile.
+          </Text>
+          <Card style={{ gap: spacing.sm }}>
+            <Text style={[typography.captionStrong, { color: theme.text }]}>
+              Favorite date activities
+            </Text>
+            <View style={styles.wrap}>
+              {DATE_PLAN_CATEGORIES.slice(0, 9).map((cat) => (
+                <Chip
+                  key={cat.slug}
+                  label={cat.name}
+                  selected={activities.includes(cat.slug)}
+                  onPress={() =>
+                    setActivities((prev) =>
+                      prev.includes(cat.slug) ? prev.filter((x) => x !== cat.slug) : [...prev, cat.slug]
+                    )
+                  }
+                />
+              ))}
+            </View>
+          </Card>
+
+          <Card style={{ gap: spacing.sm }}>
             <Input
-              label="Short intro (optional)"
-              placeholder="A favourite Sunday plan, or something you’re excited to try..."
-              value={bio}
-              onChangeText={setBio}
+              label="My ideal first date"
+              placeholder="e.g. A cozy cafe corner and an easy evening walk"
+              value={idealFirstDate}
+              onChangeText={setIdealFirstDate}
+              multiline
+            />
+            <Text style={[typography.captionStrong, { color: theme.text, marginTop: 4 }]}>
+              Pick a prompt (optional)
+            </Text>
+            <View style={styles.wrap}>
+              {DATE_PROMPTS.slice(0, 4).map((q) => (
+                <Chip
+                  key={q}
+                  label={q}
+                  selected={promptQ === q}
+                  onPress={() => setPromptQ(q)}
+                />
+              ))}
+            </View>
+            <Input
+              placeholder="Write your short answer..."
+              value={promptA}
+              onChangeText={setPromptA}
               multiline
             />
           </Card>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Back" variant="outline" size="lg" onPress={() => setStep(1)} style={{ flex: 1 }} />
-            <Button
-              title="Open Date mode"
-              size="lg"
-              loading={saving}
-              onPress={handleSave}
-              style={{ flex: 1.6 }}
+          <NavPair
+            onBack={() => setStep(4)}
+            onNext={() => setStep(6)}
+            nextLabel={idealFirstDate || promptA ? 'Continue' : 'Skip & Review'}
+          />
+        </View>
+      ) : null}
+
+      {/* 6. Review & Finish */}
+      {step === 6 ? (
+        <View style={styles.section}>
+          <Text style={[typography.hero, { color: theme.text }]}>Review your Date preferences</Text>
+          <Text style={[typography.body, { color: theme.textMuted }]}>
+            You can update these anytime from Date Profile.
+          </Text>
+          <Card style={{ gap: spacing.sm }}>
+            <ReviewRow
+              label="Looking for"
+              value={datingIntentions.map((k) => DATING_INTENTION_LABELS[k]).join(', ')}
+              onEdit={() => setStep(1)}
             />
-          </View>
+            <ReviewRow
+              label="Open to meeting"
+              value={`${interestedIn.map((k) => ATTRACTION_LABELS[k]).join(', ')} (Private)`}
+              onEdit={() => setStep(2)}
+            />
+            <ReviewRow
+              label="Age range"
+              value={`${minAge}–${maxAge} yrs`}
+              onEdit={() => setStep(3)}
+            />
+            <ReviewRow
+              label="Distance"
+              value={maxDistanceKm === 100 ? 'Anywhere in my city' : `Within ${maxDistanceKm} km`}
+              onEdit={() => setStep(4)}
+            />
+            {idealFirstDate ? (
+              <ReviewRow label="Ideal first date" value={idealFirstDate} onEdit={() => setStep(5)} />
+            ) : null}
+          </Card>
+          <Button
+            title="Start Exploring Date Plans"
+            size="lg"
+            loading={saving}
+            onPress={handleSave}
+          />
+          <Button title="Back" variant="ghost" onPress={() => setStep(5)} />
         </View>
       ) : null}
     </Screen>
+  );
+}
+
+function NavPair({
+  onBack,
+  onNext,
+  nextLabel = 'Continue',
+}: {
+  onBack: () => void;
+  onNext: () => void;
+  nextLabel?: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <Button title="Back" variant="outline" size="lg" onPress={onBack} style={{ flex: 1 }} />
+      <Button title={nextLabel} size="lg" onPress={onNext} style={{ flex: 1.5 }} />
+    </View>
+  );
+}
+
+function ReviewRow({
+  label,
+  value,
+  onEdit,
+}: {
+  label: string;
+  value: string;
+  onEdit: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.reviewRow, { borderBottomColor: theme.border }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[typography.micro, { color: theme.textMuted }]}>{label.toUpperCase()}</Text>
+        <Text style={[typography.bodyMedium, { color: theme.text }]}>{value}</Text>
+      </View>
+      <Pressable onPress={onEdit} hitSlop={8}>
+        <Text style={[typography.captionStrong, { color: theme.coral }]}>Edit</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -281,19 +576,26 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   wordmark: { fontFamily: fontFamilies.serifBold, fontSize: 28, letterSpacing: -0.8 },
-  progressRow: { flexDirection: 'row', gap: 6, alignSelf: 'center', width: 160 },
+  progressRow: { flexDirection: 'row', gap: 6, width: 190 },
   progressBar: { height: 4, borderRadius: 2 },
   section: { gap: spacing.md },
-  heroImg: { width: '100%', height: 210, borderRadius: radius.xl },
+  heroImg: { width: '100%', height: 195, borderRadius: radius.xl },
   iconPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
-    backgroundColor: '#EEDBD7',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: radius.full,
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4 },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+  },
 });

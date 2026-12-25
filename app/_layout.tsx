@@ -33,6 +33,7 @@ import { useAuthStore } from '../src/store/authStore';
 import { useDemoStore } from '../src/store/demoStore';
 import { useModeStore } from '../src/store/modeStore';
 import { useOutseeStore } from '../src/store/outseeStore';
+import { useDateStore } from '../src/store/dateStore';
 import { useTheme, useThemeStore } from '../src/store/themeStore';
 
 const queryClient = new QueryClient({
@@ -106,6 +107,8 @@ function ThemedStack() {
   const hydrateDemo = useDemoStore((s) => s.hydrate);
   const outseeHydrated = useOutseeStore((s) => s.hydrated);
   const hydrateOutsee = useOutseeStore((s) => s.hydrate);
+  const dateHydrated = useDateStore((s) => s.hydrated);
+  const hydrateDate = useDateStore((s) => s.hydrate);
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     PlayfairDisplay_500Medium,
@@ -125,9 +128,10 @@ function ThemedStack() {
     hydrateMode();
     hydrateDemo();
     hydrateOutsee();
-  }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee]);
+    hydrateDate();
+  }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee, hydrateDate]);
 
-  if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || (!fontsLoaded && !fontError)) {
+  if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || !dateHydrated || (!fontsLoaded && !fontError)) {
     return null;
   }
 
@@ -154,7 +158,9 @@ function ThemedStack() {
           <Stack.Screen name="+not-found" options={{ title: 'Not Found' }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false }} />
           <Stack.Screen name="date-onboarding" options={{ title: 'Welcome to Date mode', headerShown: false }} />
-          <Stack.Screen name="date/chat/[matchId]" options={{ title: 'Date Chat' }} />
+          <Stack.Screen name="date/create" options={{ title: 'Create Date Plan', headerShown: false }} />
+          <Stack.Screen name="date/plans/[id]" options={{ title: 'Date Plan Details', headerShown: false }} />
+          <Stack.Screen name="date/chat/[matchId]" options={{ title: 'Date Chat', headerShown: false }} />
           <Stack.Screen name="events/[id]" options={{ title: 'Event Details' }} />
           <Stack.Screen name="saved" options={{ title: 'Interested & Saved' }} />
           <Stack.Screen name="search" options={{ title: 'Search' }} />

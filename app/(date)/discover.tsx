@@ -1,259 +1,649 @@
-import React, { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, Card, EmptyState, Screen, SkeletonCard, VerificationBadges } from '../../src/components/ui';
+import { Button, Chip, EmptyState, Screen } from '../../src/components/ui';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
+import { PlanSwipeDeck } from '../../src/components/PlanSwipeDeck';
+import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
+import { DatePicker } from '../../src/components/DateTimeField';
+import { DEMO_DATE_PLANS, DEMO_DATE_USERS } from '../../src/data/dateDemoData';
 import {
-  discoverDateCandidates,
-  fetchMyDateProfile,
-  recordDateSwipe,
-} from '../../src/services/dateService';
-import { blockUser, submitReport } from '../../src/services/socialSafetyService';
+  DATE_DISTANCE_OPTIONS,
+  DATE_PLAN_CATEGORIES,
+  DATING_INTENTION_LABELS,
+  DEFAULT_DATE_FILTERS,
+  evaluateDateCompatibility,
+  makeBlockPairKey,
+  matchesDateDiscoverFilters,
+  type DateDiscoverFilters,
+  type DatingIntention,
+} from '../../src/lib/dateCompatibility';
+import { getActiveDateUserProfile, toDateSwipeDeckItem } from '../../src/lib/dateUserHelper';
 import { useAuthStore } from '../../src/store/authStore';
-import { useDemoStore } from '../../src/store/demoStore';
-import { DEMO_DATE_CANDIDATES } from '../../src/data/demoData';
+import { useDateStore } from '../../src/store/dateStore';
+import { useOutseeStore } from '../../src/store/outseeStore';
 import { useTheme } from '../../src/store/themeStore';
-import { normalizeError } from '../../src/lib/supabase';
-import { showAlert, showConfirm } from '../../src/lib/alert';
-import { radius, spacing, typography } from '../../src/theme/tokens';
+import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
+
+const BUDGET_FILTERS: Array<{ key: DateDiscoverFilters['budget']; label: string }> = [
+  { key: 'any', label: 'Any' },
+  { key: 'free', label: 'Free' },
+  { key: 'under_500', label: 'Under ₹500' },
+  { key: '500_1000', label: '₹500–₹1,000' },
+  { key: '1000_2000', label: '₹1,000–₹2,000' },
+  { key: '2000_plus', label: '₹2,000+' },
+  { key: 'flexible', label: 'Flexible' },
+];
+
+const WHEN_FILTERS: Array<{ key: DateDiscoverFilters['when']; label: string }> = [
+  { key: 'any', label: 'Any time' },
+  { key: 'today', label: 'Today' },
+  { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'weekend', label: 'This weekend' },
+  { key: 'custom', label: 'Custom date' },
+];
+
+const INTENTION_FILTER_KEYS: DatingIntention[] = [
+  'serious',
+  'long_term',
+  'casual',
+  'exploring',
+  'open',
+];
 
 export default function DateDiscoverScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const queryClient = useQueryClient();
-  const { user } = useAuthStore();
-  const demoEnabled = useDemoStore((s) => s.enabled);
-  const [index, setIndex] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const { width } = useWindowDimensions();
+  const isWide = width >= 760;
 
-  const myDateQuery = useQuery({
-    queryKey: ['my-date-profile', user?.id],
-    queryFn: () => fetchMyDateProfile(user!.id),
-    enabled: Boolean(user) && !demoEnabled,
-  });
+  const { user, profile } = useAuthStore();
+  const outsee = useOutseeStore();
+  const dateStore = useDateStore();
 
-  const candidatesQuery = useQuery({
-    queryKey: ['date-candidates', user?.id],
-    queryFn: () => discoverDateCandidates(25),
-    enabled: Boolean(user && !demoEnabled && myDateQuery.data && !myDateQuery.data.is_paused),
-  });
+  const [activeTab, setActiveTab] = useState<'for_you' | 'nearby' | 'upcoming'>('for_you');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<DateDiscoverFilters>(dateStore.filters);
+  const [toast, setToast] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
-  if (!user && !demoEnabled) {
-    return (
-      <Screen scroll maxWidth={500} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}>
-        <EmptyState
-          icon="heart-outline"
-          title="OUTSY Date"
-          message="Sign in to access 18+ Date mode — completely separate from Social discovery."
-          actionLabel="Sign in"
-          onAction={() => router.replace('/(auth)/login')}
-        />
-      </Screen>
-    );
-  }
-
-  if (!demoEnabled && myDateQuery.isLoading) {
-    return (
-      <Screen scroll maxWidth={520}>
-        <SkeletonCard />
-      </Screen>
-    );
-  }
-
-  if (!demoEnabled && !myDateQuery.data) {
-    return (
-      <Screen scroll maxWidth={520} contentContainerStyle={{ justifyContent: 'center', flexGrow: 1 }}>
-        <EmptyState
-          icon="heart-outline"
-          title="Set up your Date profile"
-          message="Dating profiles stay completely separate from your Social plans and require 18+ verification."
-          actionLabel="Create Date profile"
-          onAction={() => router.push('/date-onboarding')}
-        />
-      </Screen>
-    );
-  }
-
-  const list = demoEnabled ? DEMO_DATE_CANDIDATES : candidatesQuery.data ?? [];
-  const current = list[index];
-
-  const handleAction = async (action: 'like' | 'pass') => {
-    if (!current) return;
-    if (demoEnabled) {
-      showAlert(
-        action === 'like' ? 'Liked (Demo Preview)' : 'Passed (Demo Preview)',
-        'Toggle Demo preview OFF in the sidebar/settings to interact with real 18+ Date profiles.'
-      );
-      setIndex((i) => (i + 1) % list.length);
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await recordDateSwipe(current.user_id, action);
-      if (res.matched && res.match_id) {
-        queryClient.invalidateQueries({ queryKey: ['date-matches'] });
-        showAlert(
-          "It's a match!",
-          `You and ${current.display_name} liked each other. Say hi in Date chat!`,
-          () => router.push(`/date/chat/${res.match_id}` as any)
-        );
-      }
-      setIndex((i) => i + 1);
-    } catch (e) {
-      showAlert('Action failed', normalizeError(e));
-    } finally {
-      setBusy(false);
-    }
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((c) => (c === msg ? null : c)), 2200);
   };
 
-  return (
-    <Screen scroll maxWidth={540} contentContainerStyle={styles.container}>
-      {/* Interactive Bumble-style Mode Switcher Header */}
-      <View style={styles.header}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={[styles.badgeIcon, { backgroundColor: theme.bubblegum }]}>
-            <Ionicons name="heart" size={16} color="#17132C" />
-          </View>
-          <View>
-            <Text style={[typography.h1, { color: theme.text }]}>Date</Text>
-            <Text style={[typography.micro, { color: theme.textMuted }]}>18+ PRIVATE DISCOVERY</Text>
-          </View>
-        </View>
-        <ModeSwitcherPill />
-      </View>
+  const viewer = useMemo(
+    () =>
+      getActiveDateUserProfile({
+        authUserId: user?.id,
+        profile,
+        outsee,
+        datePrefs: dateStore.prefs,
+      }),
+    [user?.id, profile, outsee, dateStore.prefs]
+  );
 
-      {!demoEnabled && myDateQuery.data?.is_paused ? (
+  // Combine canonical created Date Plans + isolated preview Date Plans (never Social plans!)
+  const eligiblePlans = useMemo(() => {
+    const blockedPairs = new Set(
+      outsee.blockedHostIds.map((id) => makeBlockPairKey(viewer.userId, id))
+    );
+    const createdList = Object.values(dateStore.createdPlans);
+    const seen = new Set(createdList.map((p) => p.id));
+    const allDatePlans = [...createdList, ...DEMO_DATE_PLANS.filter((p) => !seen.has(p.id))];
+
+    const scored: Array<{
+      plan: typeof allDatePlans[number];
+      distanceKm: number | null;
+      score: number;
+    }> = [];
+
+    for (const plan of allDatePlans) {
+      const creator = DEMO_DATE_USERS[plan.creatorId] ?? {
+        ...viewer,
+        userId: plan.creatorId,
+        displayName: plan.creatorName,
+        age: plan.creatorAge,
+        genderIdentity: 'prefer_not_to_say' as const,
+        datingIntentions: plan.intentionOverride ? [plan.intentionOverride] : ['exploring'],
+        interestedIn: plan.eligibleGenders,
+        preferredMinAge: plan.planMinAge,
+        preferredMaxAge: plan.planMaxAge,
+        preferredDistanceKm: 50,
+        verified: plan.creatorVerified,
+        dateModeStatus: 'active' as const,
+        accountActive: true,
+        coords: plan.coords ?? null,
+        city: plan.city,
+        interests: plan.creatorInterests,
+      };
+
+      const compat = evaluateDateCompatibility({ plan, creator, viewer, blockedPairs });
+      if (!compat.compatible) continue;
+
+      if (
+        !matchesDateDiscoverFilters(
+          plan,
+          dateStore.filters,
+          compat.distanceKm,
+          creator.datingIntentions
+        )
+      ) {
+        continue;
+      }
+
+      const sharedCount = plan.creatorInterests.filter((i) =>
+        viewer.interests.some((vi) => vi.toLowerCase() === i.toLowerCase())
+      ).length;
+      const activityMatch = viewer.preferredActivities.includes(plan.categorySlug) ? 3 : 0;
+      scored.push({
+        plan,
+        distanceKm: compat.distanceKm,
+        score: sharedCount * 2 + activityMatch + (plan.creatorVerified ? 1 : 0),
+      });
+    }
+
+    if (activeTab === 'nearby') {
+      scored.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+    } else if (activeTab === 'upcoming') {
+      scored.sort(
+        (a, b) => new Date(a.plan.startsAt).getTime() - new Date(b.plan.startsAt).getTime()
+      );
+    } else {
+      scored.sort((a, b) => b.score - a.score);
+    }
+
+    return scored;
+  }, [
+    activeTab,
+    dateStore.createdPlans,
+    dateStore.filters,
+    outsee.blockedHostIds,
+    viewer,
+  ]);
+
+  const deckItems = useMemo(() => {
+    const skippedSet = new Set(dateStore.skippedPlanIds);
+    return eligiblePlans
+      .filter((e) => !skippedSet.has(e.plan.id))
+      .map((e) => toDateSwipeDeckItem(e.plan, e.distanceKm, viewer.userId));
+  }, [eligiblePlans, dateStore.skippedPlanIds, viewer.userId]);
+
+  const savedSet = useMemo(() => new Set(dateStore.savedPlanIds), [dateStore.savedPlanIds]);
+
+  const activeFilterCount = useMemo(() => {
+    const f = dateStore.filters;
+    return (
+      (f.categories.length ? 1 : 0) +
+      (f.when !== 'any' ? 1 : 0) +
+      (f.maxDistanceKm != null ? 1 : 0) +
+      (f.budget !== 'any' ? 1 : 0) +
+      (f.minAge != null || f.maxAge != null ? 1 : 0) +
+      (f.intentions.length ? 1 : 0) +
+      (f.verifiedOnly ? 1 : 0)
+    );
+  }, [dateStore.filters]);
+
+  // If user paused Date mode, politely surface Resume banner instead of hidden feed
+  if (dateStore.prefs.dateModeStatus === 'paused') {
+    return (
+      <Screen scroll maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
         <EmptyState
           icon="pause-circle-outline"
-          title="Date discovery is paused"
-          message="Your Date profile is hidden while paused. Your Social account is unaffected."
-          actionLabel="Manage Date profile"
-          onAction={() => router.push('/(date)/profile')}
+          title="Date mode is paused"
+          message="Your Date plans are hidden from discovery while paused. Existing confirmed dates and chats remain safe."
+          actionLabel="Resume Date mode"
+          onAction={() => dateStore.setDateModeStatus('active')}
         />
-      ) : !current ? (
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen
+      scroll={!isDragging}
+      maxWidth={680}
+      contentContainerStyle={[styles.container, isWide && { paddingBottom: 48 }]}
+    >
+      {/* Responsive 2-row Mobile Header (zero city/mode overlap on 320px–430px!) */}
+      <View style={styles.headerBlock}>
+        <View style={styles.topRow}>
+          <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
+          <View style={styles.topIcons}>
+            <Pressable
+              onPress={() => {
+                setDraftFilters(dateStore.filters);
+                setFilterOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open Date filters"
+              style={[styles.iconCircle, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Ionicons name="options-outline" size={18} color={theme.text} />
+              {activeFilterCount > 0 ? (
+                <View style={[styles.filterDot, { backgroundColor: theme.coral }]} />
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/(date)/likes' as never)}
+              accessibilityRole="button"
+              accessibilityLabel="View Date interests"
+              style={[styles.iconCircle, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Ionicons name="heart-outline" size={18} color={theme.text} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.subHeaderRow}>
+          <View style={[styles.cityPill, { backgroundColor: theme.surfaceMuted }]}>
+            <Ionicons name="location-outline" size={14} color={theme.text} />
+            <Text style={[typography.captionStrong, { color: theme.text }]}>{viewer.city}</Text>
+          </View>
+          <ModeSwitcherPill />
+        </View>
+      </View>
+
+      {/* Title + Create Date Plan CTA */}
+      <View style={styles.titleRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[typography.display, { color: theme.text }]}>Date Plans</Text>
+          <Text style={[typography.caption, { color: theme.textMuted }]}>
+            1-to-1 experiences with compatible people
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.push('/date/create' as never)}
+          accessibilityRole="button"
+          accessibilityLabel="Create a Date Plan"
+          style={({ pressed }) => [
+            styles.createPill,
+            { backgroundColor: theme.primary, opacity: pressed ? 0.9 : 1 },
+            Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
+          ]}
+        >
+          <View style={[styles.createPlus, { backgroundColor: theme.coral }]}>
+            <Ionicons name="add" size={14} color="#FAF6F1" />
+          </View>
+          <Text style={[typography.captionStrong, { color: theme.primaryText }]}>Create Date</Text>
+        </Pressable>
+      </View>
+
+      {/* Section Tabs: For You / Nearby / Upcoming */}
+      <View style={styles.tabsRow}>
+        {([
+          { key: 'for_you', label: 'For You' },
+          { key: 'nearby', label: 'Nearby' },
+          { key: 'upcoming', label: 'Upcoming' },
+        ] as const).map((t) => {
+          const active = activeTab === t.key;
+          return (
+            <Pressable
+              key={t.key}
+              onPress={() => setActiveTab(t.key)}
+              style={[
+                styles.tabPill,
+                {
+                  backgroundColor: active ? theme.primary : theme.surface,
+                  borderColor: active ? theme.primary : theme.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typography.captionStrong,
+                  { color: active ? theme.primaryText : theme.textSecondary },
+                ]}
+              >
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {toast ? (
+        <View style={[styles.toastPill, { backgroundColor: theme.sage }]}>
+          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+          <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
+        </View>
+      ) : null}
+
+      {/* Activity-First Date Plan Swipe Deck (Swipe Right = SAVE only!) */}
+      {deckItems.length === 0 ? (
         <EmptyState
-          icon="sparkles-outline"
-          title="You're all caught up"
-          message="No new Date profiles match your current preferences right now. Check back soon or widen your distance."
-          actionLabel="Edit preferences"
-          onAction={() => router.push('/date-onboarding')}
+          icon="heart-outline"
+          title="No date plans nearby yet"
+          message={
+            dateStore.skippedPlanIds.length > 0
+              ? 'You’ve explored all compatible Date plans for now. Bring back skipped plans or create your own Date plan.'
+              : 'Create a 1-to-1 Date plan or widen your filters to discover more experiences.'
+          }
+          actionLabel="Create a Date Plan"
+          onAction={() => router.push('/date/create' as never)}
         />
       ) : (
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          {current.photos[0] ? (
-            <Image source={{ uri: current.photos[0] }} style={styles.heroPhoto} resizeMode="cover" />
-          ) : (
-            <View style={[styles.heroPhoto, { backgroundColor: theme.bubblegum, alignItems: 'center', justifyContent: 'center' }]}>
-              <Ionicons name="person-outline" size={64} color="#17132C" style={{ opacity: 0.35 }} />
-            </View>
-          )}
-          <View style={{ padding: spacing.xl, gap: spacing.sm }}>
+        <PlanSwipeDeck
+          plans={deckItems}
+          interestedIds={savedSet}
+          canUndo={dateStore.skippedPlanIds.length > 0}
+          hasSkipped={dateStore.skippedPlanIds.length > 0}
+          onDragStateChange={setIsDragging}
+          onSwipeRight={(plan) => {
+            // CRITICAL RULE: Swipe right ONLY saves to Date Interested — NEVER sends interest or notifies host!
+            if (!savedSet.has(plan.id)) {
+              dateStore.toggleSavePlan(plan.id);
+            }
+            dateStore.skipPlan(plan.id);
+            flash('Saved to Interested · Tap plan to send interest');
+          }}
+          onSwipeLeft={(plan) => {
+            dateStore.skipPlan(plan.id);
+            flash('Skipped plan');
+          }}
+          onUndo={() => {
+            const restored = dateStore.undoLastSkip();
+            if (restored) flash('Restored last Date plan');
+          }}
+          onResetSkipped={() => dateStore.resetSkippedPlans()}
+          onResetFilters={() => {
+            dateStore.resetFiltersToPrefs();
+            flash('Filters reset');
+          }}
+          onSwitchUpcoming={() => setActiveTab('upcoming')}
+          onCreatePlan={() => router.push('/date/create' as never)}
+          onOpenPlan={(plan) => router.push(`/date/plans/${plan.id}` as never)}
+        />
+      )}
+
+      {/* Subtle safety note */}
+      <Text style={[typography.micro, { color: theme.textMuted, textAlign: 'center' }]}>
+        Swipe right saves only — tap View Plan to deliberately send Date interest · 18+ private discovery
+      </Text>
+
+      {/* Date-Specific Filters Modal */}
+      <Modal
+        visible={filterOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterOpen(false)}
+      >
+        <View style={[styles.modalBackdrop, { backgroundColor: theme.overlay }]}>
+          <View style={[styles.modalSheet, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <View style={styles.rowBetween}>
-              <Text style={[typography.h1, { color: theme.text }]}>
-                {current.display_name}
-                {current.age ? `, ${current.age}` : ''}
-              </Text>
-              <VerificationBadges
-                phoneVerified={current.phone_verified}
-                identityVerified={current.identity_verified}
+              <Text style={[typography.h1, { color: theme.text }]}>Date Filters</Text>
+              <Pressable
+                onPress={() => setFilterOpen(false)}
+                hitSlop={10}
+                style={[styles.iconCircle, { backgroundColor: theme.surfaceMuted, borderColor: 'transparent' }]}
+              >
+                <Ionicons name="close" size={18} color={theme.text} />
+              </Pressable>
+            </View>
+            <Text style={[typography.micro, { color: theme.textMuted }]}>
+              Filters narrow results inside your mutually compatible matches.
+            </Text>
+
+            <ScrollView contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.lg }}>
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>ACTIVITY</Text>
+                <View style={styles.wrap}>
+                  {DATE_PLAN_CATEGORIES.map((cat) => {
+                    const selected = draftFilters.categories.includes(cat.slug);
+                    return (
+                      <Chip
+                        key={cat.slug}
+                        label={cat.name}
+                        selected={selected}
+                        onPress={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            categories: selected
+                              ? prev.categories.filter((c) => c !== cat.slug)
+                              : [...prev.categories, cat.slug],
+                          }))
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>DATE</Text>
+                <View style={styles.wrap}>
+                  {WHEN_FILTERS.map((w) => (
+                    <Chip
+                      key={w.key}
+                      label={w.label}
+                      selected={draftFilters.when === w.key}
+                      onPress={() => setDraftFilters((prev) => ({ ...prev, when: w.key }))}
+                    />
+                  ))}
+                </View>
+                {draftFilters.when === 'custom' ? (
+                  <DatePicker
+                    label="Choose date"
+                    value={draftFilters.customDate ?? ''}
+                    minimumDate={new Date()}
+                    onChange={(v) => setDraftFilters((prev) => ({ ...prev, customDate: v }))}
+                  />
+                ) : null}
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>DISTANCE</Text>
+                <View style={styles.wrap}>
+                  <Chip
+                    label="My pref"
+                    selected={draftFilters.maxDistanceKm == null}
+                    onPress={() => setDraftFilters((prev) => ({ ...prev, maxDistanceKm: null }))}
+                  />
+                  {DATE_DISTANCE_OPTIONS.filter((k) => k <= dateStore.prefs.preferredDistanceKm).map((km) => (
+                    <Chip
+                      key={km}
+                      label={`${km} km`}
+                      selected={draftFilters.maxDistanceKm === km}
+                      onPress={() => setDraftFilters((prev) => ({ ...prev, maxDistanceKm: km }))}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>BUDGET</Text>
+                <View style={styles.wrap}>
+                  {BUDGET_FILTERS.map((b) => (
+                    <Chip
+                      key={b.key}
+                      label={b.label}
+                      selected={draftFilters.budget === b.key}
+                      onPress={() => setDraftFilters((prev) => ({ ...prev, budget: b.key }))}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <AgeRangeSlider
+                label="AGE (within your saved range)"
+                minBound={Math.max(18, dateStore.prefs.preferredMinAge)}
+                maxBound={Math.min(65, dateStore.prefs.preferredMaxAge)}
+                minValue={draftFilters.minAge ?? dateStore.prefs.preferredMinAge}
+                maxValue={draftFilters.maxAge ?? dateStore.prefs.preferredMaxAge}
+                onChange={(lo, hi) =>
+                  setDraftFilters((prev) => ({ ...prev, minAge: lo, maxAge: hi }))
+                }
+              />
+
+              <View style={{ gap: 8 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>DATING INTENTION</Text>
+                <View style={styles.wrap}>
+                  {INTENTION_FILTER_KEYS.map((key) => {
+                    const selected = draftFilters.intentions.includes(key);
+                    return (
+                      <Chip
+                        key={key}
+                        label={DATING_INTENTION_LABELS[key]}
+                        selected={selected}
+                        onPress={() =>
+                          setDraftFilters((prev) => ({
+                            ...prev,
+                            intentions: selected
+                              ? prev.intentions.filter((x) => x !== key)
+                              : [...prev.intentions, key],
+                          }))
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.rowBetween}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.bodyStrong, { color: theme.text }]}>
+                    Verified profiles only
+                  </Text>
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>
+                    Only show plans from verified hosts.
+                  </Text>
+                </View>
+                <Switch
+                  value={draftFilters.verifiedOnly}
+                  onValueChange={(v) => setDraftFilters((prev) => ({ ...prev, verifiedOnly: v }))}
+                />
+              </View>
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                title="Clear All"
+                variant="outline"
+                onPress={() => {
+                  setDraftFilters(DEFAULT_DATE_FILTERS);
+                  dateStore.setFilters(DEFAULT_DATE_FILTERS);
+                  setFilterOpen(false);
+                }}
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="Apply"
+                onPress={() => {
+                  dateStore.setFilters(draftFilters);
+                  setFilterOpen(false);
+                }}
+                style={{ flex: 1.6 }}
               />
             </View>
-            <Text style={[typography.caption, { color: theme.textMuted }]}>
-              {[
-                current.city,
-                current.distance_km != null ? `${current.distance_km.toFixed(1)} km away` : null,
-                current.intentions ? current.intentions.replace(/_/g, ' ') : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-            {current.bio ? (
-              <Text style={[typography.body, { color: theme.textSecondary }]}>{current.bio}</Text>
-            ) : null}
-            {(current.prompts ?? []).map((pr, idx) => (
-              <View key={idx} style={[styles.promptBox, { backgroundColor: theme.surfaceMuted }]}>
-                <Text style={[typography.micro, { color: theme.textMuted }]}>{pr.question}</Text>
-                <Text style={[typography.bodyStrong, { color: theme.text, marginTop: 4 }]}>{pr.answer}</Text>
-              </View>
-            ))}
-            {current.interests?.length ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {current.interests.map((tag) => (
-                  <Badge key={tag} label={tag} tone="neutral" />
-                ))}
-              </View>
-            ) : null}
-
-            {/* Actions: Pass / Like */}
-            <View style={styles.actionRow}>
-              <Pressable
-                disabled={busy}
-                onPress={() => handleAction('pass')}
-                style={[styles.circleBtn, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}
-              >
-                <Ionicons name="close" size={28} color={theme.text} />
-              </Pressable>
-              <Pressable
-                disabled={busy}
-                onPress={() => handleAction('like')}
-                style={[styles.circleBtn, { backgroundColor: theme.primary, borderColor: theme.primary }]}
-              >
-                <Ionicons name="heart" size={26} color={theme.primaryText} />
-              </Pressable>
-            </View>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 16 }}>
-              {user ? (
-                <>
-                  <Pressable
-                    onPress={() =>
-                      showConfirm('Block user?', 'They will be removed from both Date and Social.', async () => {
-                        await blockUser(user.id, current.user_id);
-                        setIndex((i) => i + 1);
-                      }, { confirmLabel: 'Block', destructive: true })
-                    }
-                  >
-                    <Text style={[typography.caption, { color: theme.textMuted }]}>Block</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={async () => {
-                      await submitReport({
-                        reporterId: user.id,
-                        targetType: 'user',
-                        targetId: current.user_id,
-                        reason: 'Date profile safety concern',
-                      });
-                      showAlert('Reported', 'Thank you. Our moderation team will review this profile.');
-                    }}
-                  >
-                    <Text style={[typography.caption, { color: theme.error }]}>Report</Text>
-                  </Pressable>
-                </>
-              ) : null}
-            </View>
           </View>
-        </Card>
-      )}
+        </View>
+      </Modal>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { gap: spacing.lg },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badgeIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  heroPhoto: { width: '100%', height: 340 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  promptBox: { padding: spacing.md, borderRadius: radius.md },
-  actionRow: { flexDirection: 'row', justifyContent: 'center', gap: 28, marginTop: spacing.md },
-  circleBtn: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  container: { gap: spacing.sm + 2, paddingBottom: 152 },
+  headerBlock: { gap: 8 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wordmark: { fontFamily: fontFamilies.serifBold, fontSize: 30, letterSpacing: -0.9 },
+  topIcons: { flexDirection: 'row', gap: 8 },
+  iconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
+  filterDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  subHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  cityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  createPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingLeft: 6,
+    paddingRight: 13,
+    height: 40,
+    borderRadius: radius.full,
+    ...shadows.card,
+  },
+  createPlus: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabsRow: { flexDirection: 'row', gap: 8 },
+  tabPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  toastPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  modalBackdrop: { flex: 1, justifyContent: 'flex-end' },
+  modalSheet: {
+    maxHeight: '86%',
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderTopWidth: 1,
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

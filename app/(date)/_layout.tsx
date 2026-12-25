@@ -4,6 +4,8 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../src/store/themeStore';
 import { useShowDesktopSidebar } from '../../src/components/AppShell';
+import { useAuthStore } from '../../src/store/authStore';
+import { useDateStore } from '../../src/store/dateStore';
 import { MODE_ACCENTS } from '../../src/store/modeStore';
 import { shadows } from '../../src/theme/tokens';
 
@@ -11,8 +13,24 @@ export default function DateTabsLayout() {
   const theme = useTheme();
   const hideBottomBar = useShowDesktopSidebar();
   const dateAccent = MODE_ACCENTS.date.badgeBg;
+  const userId = useAuthStore((s) => s.user?.id) ?? 'local-user-me';
 
-  const pill = (focused: boolean, icon: keyof typeof Ionicons.glyphMap, outline: keyof typeof Ionicons.glyphMap, color: string) => (
+  const pendingIncomingCount = useDateStore(
+    (s) =>
+      Object.values(s.interests).filter(
+        (i) => i.creatorId === userId && i.status === 'pending'
+      ).length
+  );
+  const unreadChatCount = useDateStore((s) =>
+    Object.values(s.conversations).reduce((acc, c) => acc + (c.unreadBy[userId] ?? 0), 0)
+  );
+
+  const pill = (
+    focused: boolean,
+    icon: keyof typeof Ionicons.glyphMap,
+    outline: keyof typeof Ionicons.glyphMap,
+    color: string
+  ) => (
     <View
       style={
         focused
@@ -27,7 +45,7 @@ export default function DateTabsLayout() {
           : { height: 30, justifyContent: 'center' }
       }
     >
-      <Ionicons name={focused ? icon : outline} size={19} color={focused ? '#160B10' : color} />
+      <Ionicons name={focused ? icon : outline} size={19} color={focused ? '#242120' : color} />
     </View>
   );
 
@@ -64,45 +82,54 @@ export default function DateTabsLayout() {
           lineHeight: 13,
           marginTop: 2,
         },
+        tabBarBadgeStyle: {
+          backgroundColor: theme.coral,
+          color: '#FAF6F1',
+          fontFamily: 'Inter_700Bold',
+          fontSize: 10,
+        },
       }}
     >
       <Tabs.Screen
         name="discover"
         options={{
           title: 'Discover',
-          tabBarAccessibilityLabel: 'Discover Date profiles',
-          tabBarIcon: ({ color, focused }) => pill(focused, 'flame', 'flame-outline', String(color)),
+          tabBarAccessibilityLabel: 'Discover Date plans',
+          tabBarIcon: ({ color, focused }) => pill(focused, 'compass', 'compass-outline', String(color)),
         }}
       />
       <Tabs.Screen
         name="likes"
         options={{
-          title: 'Likes',
-          tabBarAccessibilityLabel: 'People who liked you',
+          title: 'Interested',
+          tabBarAccessibilityLabel: 'Saved Date plans and interests',
+          tabBarBadge: pendingIncomingCount > 0 ? (pendingIncomingCount > 9 ? '9+' : pendingIncomingCount) : undefined,
           tabBarIcon: ({ color, focused }) => pill(focused, 'heart', 'heart-outline', String(color)),
         }}
       />
       <Tabs.Screen
         name="matches"
         options={{
-          title: 'Dates',
-          tabBarAccessibilityLabel: 'Your dates and matches',
-          tabBarIcon: ({ color, focused }) => pill(focused, 'sparkles', 'sparkles-outline', String(color)),
+          title: 'My Plans',
+          tabBarAccessibilityLabel: 'Your Date plans and confirmations',
+          tabBarIcon: ({ color, focused }) => pill(focused, 'calendar', 'calendar-outline', String(color)),
         }}
       />
       <Tabs.Screen
         name="chats"
         options={{
-          title: 'Chats',
-          tabBarAccessibilityLabel: 'Date conversations',
-          tabBarIcon: ({ color, focused }) => pill(focused, 'chatbubble-ellipses', 'chatbubble-ellipses-outline', String(color)),
+          title: 'Inbox',
+          tabBarAccessibilityLabel: 'Private Date conversations',
+          tabBarBadge: unreadChatCount > 0 ? (unreadChatCount > 9 ? '9+' : unreadChatCount) : undefined,
+          tabBarIcon: ({ color, focused }) =>
+            pill(focused, 'chatbubble-ellipses', 'chatbubble-ellipses-outline', String(color)),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: 'Profile',
-          tabBarAccessibilityLabel: 'Your Date profile',
+          tabBarAccessibilityLabel: 'Your Date profile & preferences',
           tabBarIcon: ({ color, focused }) => pill(focused, 'person', 'person-outline', String(color)),
         }}
       />

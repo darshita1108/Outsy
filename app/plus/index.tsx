@@ -2,13 +2,12 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Badge, Button, Card, Chip, Screen } from '../../src/components/ui';
+import { Badge, Button, Card, Screen } from '../../src/components/ui';
 import {
   getRegionalConfig,
   isIntroOfferEligible,
   selectCompliantProvider,
   type BillingInterval,
-  type RegionCode,
 } from '../../src/lib/monetizationEngine';
 import {
   getActivePlatform,
@@ -23,7 +22,6 @@ import { Alert } from '../../src/lib/alert';
 import { fontFamilies, radius, spacing, typography } from '../../src/theme/tokens';
 
 const INTERVALS: BillingInterval[] = ['monthly', 'quarterly', 'annual'];
-const REGION_CHIPS: RegionCode[] = ['IN', 'US', 'GB', 'EU', 'CA', 'DEFAULT'];
 
 export default function OutsyPlusScreen() {
   const router = useRouter();
@@ -139,19 +137,7 @@ export default function OutsyPlusScreen() {
         </Text>
       </View>
 
-      {/* Regional Pricing Selector (for QA / multi-region preview) */}
-      <View style={{ gap: 6 }}>
-        <Text style={[typography.micro, { color: theme.textMuted }]}>
-          {`REGION & CURRENCY · ${cfg.displayName.toUpperCase()} (${cfg.currency})`}
-        </Text>
-        <View style={styles.wrap}>
-          {REGION_CHIPS.map((r) => (
-            <Chip key={r} label={r === 'DEFAULT' ? 'Global' : r} selected={m.region === r} onPress={() => m.setRegion(r)} />
-          ))}
-        </View>
-      </View>
-
-      {/* Plan Cards */}
+      {/* Plan Cards — automatically priced in the user's detected country & currency */}
       <View style={{ gap: 10 }}>
         {INTERVALS.map((interval) => {
           const opt = cfg.prices[interval];

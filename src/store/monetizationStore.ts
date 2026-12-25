@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   consumeQuotaIdempotent,
+  detectUserRegion,
   evaluateRollingQuota,
   getRegionalConfig,
   isEntitledToPlus,
@@ -61,7 +62,7 @@ interface PersistedMonetizationState {
 
 const EMPTY_STATE: PersistedMonetizationState = {
   hydrated: false,
-  region: 'IN',
+  region: detectUserRegion(),
   status: 'free',
   billingInterval: null,
   provider: null,
@@ -84,6 +85,7 @@ function persist(state: PersistedMonetizationState) {
 interface MonetizationActions {
   hydrate: () => Promise<void>;
   setRegion: (region: RegionCode) => void;
+  syncRegionFromLocation: (city?: string | null, countryCode?: string | null) => void;
   getEffectiveTier: () => PlanTier;
   checkQuota: (metric: QuotaMetric, currentActiveCount?: number) => QuotaCheckResult;
   consumeQuota: (
@@ -120,6 +122,7 @@ export const useMonetizationStore = create<PersistedMonetizationState & Monetiza
   ...EMPTY_STATE,
 
   hydrate: async () => {
+    const detected = detectUserRegion();
     try {
       const raw = await AsyncStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -127,6 +130,7 @@ export const useMonetizationStore = create<PersistedMonetizationState & Monetiza
         set({
           ...EMPTY_STATE,
           ...parsed,
+          region: parsed.region ?? detected,
           paywallContext: EMPTY_STATE.paywallContext,
           hydrated: true,
         });
@@ -135,12 +139,22 @@ export const useMonetizationStore = create<PersistedMonetizationState & Monetiza
     } catch {
       // ignore corrupt cache
     }
-    set({ hydrated: true });
+    set({ region: detected, hydrated: true });
   },
 
   setRegion: (region) => {
     set((s) => {
       const next = { ...s, region };
+      persist(next);
+      return next;
+    });
+  },
+
+  syncRegionFromLocation: (city, countryCode) => {
+    const detected = detectUserRegion({ city, countryCode });
+    set((s) => {
+      if (s.region === detected) return s;
+      const next = { ...s, region: detected };
       persist(next);
       return next;
     });

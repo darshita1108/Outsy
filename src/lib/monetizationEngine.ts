@@ -780,3 +780,102 @@ export function computePlanConversion(m: PlanAnalyticsMetrics): {
     m.saves > 0 ? Math.round(((m.requests + m.interests) / m.saves) * 1000) / 10 : 0;
   return { requestConversionPct, saveToRequestPct };
 }
+
+// ── Automatic Country / Region Detection (Never expose multi-region switcher to end users!) ──
+
+const EU_COUNTRY_CODES = new Set([
+  'AT', 'BE', 'BG', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR',
+  'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SE', 'SI', 'SK',
+]);
+
+const CITY_REGION_HINTS: Array<[RegExp, RegionCode]> = [
+  [/\b(pune|mumbai|bengaluru|bangalore|hyderabad|delhi|new delhi|noida|gurgaon|gurugram|chennai|kolkata|goa|jaipur|ahmedabad|kochi|chandigarh|indore|lucknow|nagpur|surat|vadodara)\b/i, 'IN'],
+  [/\b(new york|nyc|san francisco|los angeles|chicago|austin|seattle|boston|miami|denver|atlanta|dallas|houston|portland|san diego|washington)\b/i, 'US'],
+  [/\b(toronto|vancouver|montreal|calgary|ottawa|edmonton|winnipeg)\b/i, 'CA'],
+  [/\b(london|manchester|birmingham|edinburgh|glasgow|bristol|leeds|liverpool|oxford|cambridge)\b/i, 'GB'],
+  [/\b(paris|berlin|amsterdam|madrid|barcelona|rome|milan|dublin|lisbon|vienna|stockholm|brussels|munich|prague|warsaw|helsinki)\b/i, 'EU'],
+];
+
+/**
+ * Automatically detects the user's pricing region from authoritative country code,
+ * selected city, or device locale/timezone.
+ * In production builds, App Store / Play Store storefronts and server IP-geo override this value.
+ */
+export function detectUserRegion(hints?: {
+  countryCode?: string | null;
+  city?: string | null;
+  locale?: string | null;
+  timeZone?: string | null;
+}): RegionCode {
+  // 1. Explicit ISO-2 country code (from server IP-geo / store storefront / GPS reverse geocode)
+  const cc = hints?.countryCode?.trim().toUpperCase();
+  if (cc) {
+    if (cc === 'IN') return 'IN';
+    if (cc === 'US') return 'US';
+    if (cc === 'CA') return 'CA';
+    if (cc === 'GB' || cc === 'UK') return 'GB';
+    if (EU_COUNTRY_CODES.has(cc)) return 'EU';
+    return 'DEFAULT';
+  }
+
+  // 2. Selected city hint (only if matched explicitly)
+  const city = hints?.city?.trim();
+  if (city) {
+    for (const [re, code] of CITY_REGION_HINTS) {
+      if (re.test(city)) return code;
+    }
+  }
+
+  // 3. Device timezone & locale (works on iOS, Android, Web & Node without native modules)
+  let tz = hints?.timeZone ?? null;
+  let loc = hints?.locale ?? null;
+  try {
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    if (!tz) tz = resolved.timeZone ?? null;
+    if (!loc) loc = resolved.locale ?? null;
+  } catch {
+    // Ignore Intl errors
+  }
+
+  if (tz) {
+    const tzUpper = tz.toUpperCase();
+    if (tzUpper === 'ASIA/KOLKATA' || tzUpper === 'ASIA/CALCUTTA') return 'IN';
+    if (tzUpper === 'EUROPE/LONDON' || tzUpper === 'EUROPE/BELFAST') return 'GB';
+    if (
+      tzUpper.startsWith('AMERICA/TORONTO') ||
+      tzUpper.startsWith('AMERICA/VANCOUVER') ||
+      tzUpper.startsWith('AMERICA/MONTREAL') ||
+      tzUpper.startsWith('AMERICA/EDMONTON') ||
+      tzUpper.startsWith('AMERICA/HALIFAX') ||
+      tzUpper.startsWith('AMERICA/WINNIPEG')
+    ) {
+      return 'CA';
+    }
+    if (
+      tzUpper.startsWith('AMERICA/NEW_YORK') ||
+      tzUpper.startsWith('AMERICA/CHICAGO') ||
+      tzUpper.startsWith('AMERICA/DENVER') ||
+      tzUpper.startsWith('AMERICA/LOS_ANGELES') ||
+      tzUpper.startsWith('AMERICA/PHOENIX') ||
+      tzUpper.startsWith('AMERICA/ANCHORAGE') ||
+      tzUpper.startsWith('PACIFIC/HONOLULU')
+    ) {
+      return 'US';
+    }
+    if (tzUpper.startsWith('EUROPE/')) {
+      return 'EU';
+    }
+  }
+
+  if (loc) {
+    const parts = loc.replace('_', '-').split('-');
+    const regionPart = parts.find((p, i) => i > 0 && /^[A-Za-z]{2}$/.test(p))?.toUpperCase();
+    if (regionPart === 'IN') return 'IN';
+    if (regionPart === 'US') return 'US';
+    if (regionPart === 'CA') return 'CA';
+    if (regionPart === 'GB' || regionPart === 'UK') return 'GB';
+    if (regionPart && EU_COUNTRY_CODES.has(regionPart)) return 'EU';
+  }
+
+  return 'DEFAULT';
+}

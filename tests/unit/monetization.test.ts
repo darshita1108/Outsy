@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   computePlanConversion,
   consumeQuotaIdempotent,
+  detectUserRegion,
   evaluateRollingQuota,
   getRegionalConfig,
   isEntitledToPlus,
@@ -198,4 +199,31 @@ test('SQL migration 0009 enables RLS on all 12 tables, FOR UPDATE locks, zero mo
   assert.match(webhookSrc, /verifyHmacSha256/);
   assert.match(webhookSrc, /23505/); // idempotent duplicate event protection
   assert.match(webhookSrc, /RAZORPAY_WEBHOOK_SECRET/);
+});
+
+test('Auto region detection resolves country accurately and paywall hides multi-region switcher', () => {
+  assert.equal(detectUserRegion({ countryCode: 'IN' }), 'IN');
+  assert.equal(detectUserRegion({ countryCode: 'US' }), 'US');
+  assert.equal(detectUserRegion({ countryCode: 'CA' }), 'CA');
+  assert.equal(detectUserRegion({ countryCode: 'GB' }), 'GB');
+  assert.equal(detectUserRegion({ countryCode: 'DE' }), 'EU');
+  assert.equal(detectUserRegion({ countryCode: 'BR' }), 'DEFAULT');
+
+  assert.equal(detectUserRegion({ city: 'Pune' }), 'IN');
+  assert.equal(detectUserRegion({ city: 'Mumbai' }), 'IN');
+  assert.equal(detectUserRegion({ city: 'New York' }), 'US');
+  assert.equal(detectUserRegion({ city: 'Toronto' }), 'CA');
+  assert.equal(detectUserRegion({ city: 'London' }), 'GB');
+  assert.equal(detectUserRegion({ city: 'Paris' }), 'EU');
+
+  assert.equal(detectUserRegion({ timeZone: 'Asia/Kolkata', locale: 'en-US' }), 'IN');
+  assert.equal(detectUserRegion({ timeZone: 'Europe/London', locale: 'en-GB' }), 'GB');
+  assert.equal(detectUserRegion({ timeZone: 'America/New_York', locale: 'en-US' }), 'US');
+  assert.equal(detectUserRegion({ timeZone: 'America/Toronto', locale: 'en-CA' }), 'CA');
+  assert.equal(detectUserRegion({ timeZone: 'Europe/Berlin', locale: 'de-DE' }), 'EU');
+  assert.equal(detectUserRegion({ timeZone: 'Asia/Tokyo', locale: 'ja-JP' }), 'DEFAULT');
+
+  const paywallSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/plus/index.tsx'), 'utf8');
+  assert.doesNotMatch(paywallSrc, /REGION_CHIPS/);
+  assert.doesNotMatch(paywallSrc, /REGION & CURRENCY/);
 });

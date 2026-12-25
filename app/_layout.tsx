@@ -113,6 +113,9 @@ function ThemedStack() {
   const hydrateDate = useDateStore((s) => s.hydrate);
   const monHydrated = useMonetizationStore((s) => s.hydrated);
   const hydrateMon = useMonetizationStore((s) => s.hydrate);
+  const syncRegionFromLocation = useMonetizationStore((s) => s.syncRegionFromLocation);
+  const outseeCity = useOutseeStore((s) => s.city);
+  const profileCity = useAuthStore((s) => s.profile?.city);
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     PlayfairDisplay_500Medium,
@@ -135,6 +138,11 @@ function ThemedStack() {
     hydrateDate();
     hydrateMon();
   }, [hydrate, hydrateMode, hydrateDemo, hydrateOutsee, hydrateDate, hydrateMon]);
+
+  useEffect(() => {
+    if (!monHydrated) return;
+    syncRegionFromLocation(outseeCity || profileCity);
+  }, [monHydrated, outseeCity, profileCity, syncRegionFromLocation]);
 
   if (!hydrated || !modeHydrated || !demoHydrated || !outseeHydrated || !dateHydrated || !monHydrated || (!fontsLoaded && !fontError)) {
     return null;

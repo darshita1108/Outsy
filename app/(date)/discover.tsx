@@ -15,6 +15,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Chip, EmptyState, Screen } from '../../src/components/ui';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
+import { OutsyPlusHeaderPill } from '../../src/components/OutsyPlusEntry';
 import { DatePlanDeck } from '../../src/components/DatePlanDeck';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
 import { DatePicker } from '../../src/components/DateTimeField';
@@ -231,6 +232,7 @@ export default function DateDiscoverScreen() {
         <View style={styles.topRow}>
           <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
           <View style={styles.topIcons}>
+            <OutsyPlusHeaderPill />
             <Pressable
               onPress={() => {
                 setDraftFilters(dateStore.filters);
@@ -324,9 +326,11 @@ export default function DateDiscoverScreen() {
       </View>
 
       {toast ? (
-        <View style={[styles.toastPill, { backgroundColor: theme.sage }]}>
-          <Ionicons name="checkmark-circle" size={15} color={theme.success} />
-          <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
+        <View style={styles.toastOverlay} pointerEvents="none">
+          <View style={[styles.toastPill, { backgroundColor: theme.sage }, shadows.card]}>
+            <Ionicons name="checkmark-circle" size={15} color={theme.success} />
+            <Text style={[typography.captionStrong, { color: theme.text }]}>{toast}</Text>
+          </View>
         </View>
       ) : null}
 
@@ -577,7 +581,7 @@ const styles = StyleSheet.create({
   headerBlock: { gap: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   wordmark: { fontFamily: fontFamilies.serifBold, fontSize: 30, letterSpacing: -0.9 },
-  topIcons: { flexDirection: 'row', gap: 8 },
+  topIcons: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconCircle: {
     width: 38,
     height: 38,
@@ -639,11 +643,18 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     borderWidth: 1,
   },
+  toastOverlay: {
+    position: 'absolute',
+    top: 14,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 50,
+  },
   toastPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    alignSelf: 'center',
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: radius.full,

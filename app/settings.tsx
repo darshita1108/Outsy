@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Card, Chip, Screen } from '../src/components/ui';
+import { OutsyPlusPromoCard } from '../src/components/OutsyPlusEntry';
 import { useTheme, useThemeStore } from '../src/store/themeStore';
 import {
   fetchMyPrivacySettings,
@@ -64,6 +65,9 @@ export default function SettingsScreen() {
 
   return (
     <Screen scroll maxWidth={700} contentContainerStyle={styles.container}>
+      {/* OUTSY Plus Pricing & Subscription */}
+      <OutsyPlusPromoCard />
+
       {/* Appearance */}
       <Card style={{ gap: spacing.sm }}>
         <Text style={[typography.h3, { color: theme.text }]}>Appearance</Text>

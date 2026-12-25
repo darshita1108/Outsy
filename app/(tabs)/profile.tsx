@@ -22,6 +22,7 @@ import {
   VerificationBadges,
 } from '../../src/components/ui';
 import { ModeSegmentedToggle } from '../../src/components/ModeSwitcher';
+import { OutsyPlusPromoCard } from '../../src/components/OutsyPlusEntry';
 import { fetchProfileDetail } from '../../src/services/profileService';
 import { deleteMyAccount, signOut } from '../../src/services/authService';
 import { unblockUser } from '../../src/services/socialSafetyService';
@@ -308,6 +309,9 @@ export default function ProfileTabScreen() {
           />
         </View>
       </Card>
+
+      {/* OUTSY Plus Pricing & Subscription Card (immediately visible without scrolling) */}
+      <OutsyPlusPromoCard />
 
       {/* Weighted Profile Completion Card (hidden politely at 100%) */}
       {completion.percent < 100 ? (

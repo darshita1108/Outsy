@@ -41,8 +41,10 @@ function triggerHaptic(type: 'light' | 'success') {
 type PlanItem = PlanSearchRow & Partial<DemoPlan>;
 
 /**
- * Memoized card body so background deck cards NEVER re-render while the user
- * drags, taps Heart, or views toasts.
+ * Memoized FULL card face.
+ * Always renders the complete photo, badges, title, meta, host, and View Plan CTA
+ * for BOTH the top card AND the next card underneath so swiping left/right reveals
+ * an instant, already-populated card with zero delay, zero blank flash, and zero remount!
  */
 const SwipeCardFace = memo(function SwipeCardFace({
   plan,
@@ -55,6 +57,7 @@ const SwipeCardFace = memo(function SwipeCardFace({
   onOpenPlan,
   likeOpacity,
   skipOpacity,
+  dimOpacity,
 }: {
   plan: PlanItem;
   cardHeight: number;
@@ -66,14 +69,14 @@ const SwipeCardFace = memo(function SwipeCardFace({
   onOpenPlan: (plan: PlanSearchRow) => void;
   likeOpacity?: Animated.AnimatedInterpolation<number>;
   skipOpacity?: Animated.AnimatedInterpolation<number>;
+  dimOpacity?: Animated.AnimatedInterpolation<number>;
 }) {
   const gallery =
     Array.isArray(plan.gallery_urls) && plan.gallery_urls.length > 0
       ? plan.gallery_urls
       : [getPlanImageUri(plan)];
-  const activeUri =
-    gallery[isTop ? Math.min(imageIdx, Math.max(0, gallery.length - 1)) : 0] ??
-    getPlanImageUri(plan);
+  const activeIdx = isTop ? Math.min(imageIdx, Math.max(0, gallery.length - 1)) : 0;
+  const activeUri = gallery[activeIdx] ?? getPlanImageUri(plan);
 
   const spotsLeft = Math.max(
     0,
@@ -136,16 +139,10 @@ const SwipeCardFace = memo(function SwipeCardFace({
           </View>
         ) : null}
 
-        {isTop ? (
-          <>
-            <View style={styles.photoTopScrim} pointerEvents="none" />
-            <View style={styles.photoBottomScrim} pointerEvents="none" />
-          </>
-        ) : (
-          <View style={styles.backgroundDimScrim} pointerEvents="none" />
-        )}
+        <View style={styles.photoTopScrim} pointerEvents="none" />
+        <View style={styles.photoBottomScrim} pointerEvents="none" />
 
-        {isTop && gallery.length > 1 ? (
+        {gallery.length > 1 ? (
           <View style={styles.indicatorRow} pointerEvents="none">
             {gallery.map((_, idx) => (
               <View
@@ -154,7 +151,7 @@ const SwipeCardFace = memo(function SwipeCardFace({
                   styles.indicatorBar,
                   {
                     backgroundColor:
-                      idx === imageIdx ? '#FAF6F1' : 'rgba(250, 246, 241, 0.4)',
+                      idx === activeIdx ? '#FAF6F1' : 'rgba(250, 246, 241, 0.4)',
                   },
                 ]}
               />
@@ -162,30 +159,28 @@ const SwipeCardFace = memo(function SwipeCardFace({
           </View>
         ) : null}
 
-        {isTop ? (
-          <View style={styles.topBadgesRow} pointerEvents="none">
-            <View style={styles.categoryBadge}>
-              <Text style={styles.categoryBadgeText}>
-                {plan.is_user_created ? 'Your Plan' : plan.category_name}
-              </Text>
-            </View>
-            <View
+        <View style={styles.topBadgesRow} pointerEvents="none">
+          <View style={styles.categoryBadge}>
+            <Text style={styles.categoryBadgeText}>
+              {plan.is_user_created ? 'Your Plan' : plan.category_name}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.availabilityBadge,
+              (isFull || isCancelled || isExpired) && { backgroundColor: '#242120' },
+            ]}
+          >
+            <Text
               style={[
-                styles.availabilityBadge,
-                (isFull || isCancelled || isExpired) && { backgroundColor: '#242120' },
+                styles.availabilityBadgeText,
+                (isFull || isCancelled || isExpired) && { color: '#FAF6F1' },
               ]}
             >
-              <Text
-                style={[
-                  styles.availabilityBadgeText,
-                  (isFull || isCancelled || isExpired) && { color: '#FAF6F1' },
-                ]}
-              >
-                {availabilityLabel}
-              </Text>
-            </View>
+              {availabilityLabel}
+            </Text>
           </View>
-        ) : null}
+        </View>
 
         {isTop && likeOpacity && skipOpacity ? (
           <>
@@ -207,69 +202,74 @@ const SwipeCardFace = memo(function SwipeCardFace({
         ) : null}
       </View>
 
-      <View style={[styles.infoPanel, !isTop && styles.infoPanelHidden]}>
-        {isTop ? (
-          <>
-            <View style={{ gap: 3 }}>
-              <Text style={styles.planTitle} numberOfLines={2}>
-                {plan.title}
-              </Text>
-              <Text style={styles.planShortDesc} numberOfLines={1}>
-                {shortDesc}
-              </Text>
-            </View>
+      <View style={styles.infoPanel}>
+        <View style={{ gap: 3 }}>
+          <Text style={styles.planTitle} numberOfLines={2}>
+            {plan.title}
+          </Text>
+          <Text style={styles.planShortDesc} numberOfLines={1}>
+            {shortDesc}
+          </Text>
+        </View>
 
-            <View style={styles.metaList}>
-              <View style={styles.metaLine}>
-                <Ionicons name="calendar-outline" size={14} color="rgba(250,246,241,0.78)" />
-                <Text style={styles.metaText}>{dateLabel}</Text>
-              </View>
-              <View style={styles.metaLine}>
-                <Ionicons name="location-outline" size={14} color="rgba(250,246,241,0.78)" />
-                <Text style={styles.metaText} numberOfLines={1}>
-                  {areaText}, {plan.city}
-                  {distanceLabel}
-                </Text>
-              </View>
-              <View style={styles.metaLine}>
-                <Ionicons name="wallet-outline" size={14} color="rgba(250,246,241,0.78)" />
-                <Text style={styles.metaText}>{budgetLabel}</Text>
-              </View>
-            </View>
+        <View style={styles.metaList}>
+          <View style={styles.metaLine}>
+            <Ionicons name="calendar-outline" size={14} color="rgba(250,246,241,0.78)" />
+            <Text style={styles.metaText}>{dateLabel}</Text>
+          </View>
+          <View style={styles.metaLine}>
+            <Ionicons name="location-outline" size={14} color="rgba(250,246,241,0.78)" />
+            <Text style={styles.metaText} numberOfLines={1}>
+              {areaText}, {plan.city}
+              {distanceLabel}
+            </Text>
+          </View>
+          <View style={styles.metaLine}>
+            <Ionicons name="wallet-outline" size={14} color="rgba(250,246,241,0.78)" />
+            <Text style={styles.metaText}>{budgetLabel}</Text>
+          </View>
+        </View>
 
-            <View style={styles.hostRow}>
-              <Avatar uri={plan.host_avatar_url} name={plan.host_name} size={28} />
-              <View style={styles.hostNameWrap}>
-                <Text style={styles.hostText} numberOfLines={1}>
-                  {hostFirst}
-                  {plan.host_age ? `, ${plan.host_age}` : ''}
-                </Text>
-                {plan.host_identity_verified ? (
-                  <Ionicons name="checkmark-circle" size={14} color="#DCE6D9" />
-                ) : null}
-              </View>
-              <View style={styles.joiningPill}>
-                <Ionicons name="people-outline" size={12} color="rgba(250,246,241,0.82)" />
-                <Text style={styles.joiningText}>{plan.current_participants} joining</Text>
-              </View>
-            </View>
+        <View style={styles.hostRow}>
+          <Avatar uri={plan.host_avatar_url} name={plan.host_name} size={28} />
+          <View style={styles.hostNameWrap}>
+            <Text style={styles.hostText} numberOfLines={1}>
+              {hostFirst}
+              {plan.host_age ? `, ${plan.host_age}` : ''}
+            </Text>
+            {plan.host_identity_verified ? (
+              <Ionicons name="checkmark-circle" size={14} color="#DCE6D9" />
+            ) : null}
+          </View>
+          <View style={styles.joiningPill}>
+            <Ionicons name="people-outline" size={12} color="rgba(250,246,241,0.82)" />
+            <Text style={styles.joiningText}>{plan.current_participants} joining</Text>
+          </View>
+        </View>
 
-            <Pressable
-              onPress={() => onOpenPlan(plan)}
-              accessibilityRole="button"
-              accessibilityLabel={`View plan details for ${plan.title}`}
-              style={({ pressed }) => [
-                styles.viewPlanBtn,
-                { opacity: pressed ? 0.86 : 1 },
-                Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
-              ]}
-            >
-              <Ionicons name="eye-outline" size={16} color="#FAF6F1" />
-              <Text style={styles.viewPlanText}>{isSaved ? 'View Plan · Saved' : 'View Plan'}</Text>
-            </Pressable>
-          </>
-        ) : null}
+        <Pressable
+          onPress={() => onOpenPlan(plan)}
+          disabled={!isTop}
+          accessibilityRole="button"
+          accessibilityLabel={`View plan details for ${plan.title}`}
+          style={({ pressed }) => [
+            styles.viewPlanBtn,
+            { opacity: pressed ? 0.86 : 1 },
+            Platform.OS === 'web' ? ({ cursor: 'pointer' } as ViewStyle) : null,
+          ]}
+        >
+          <Ionicons name="eye-outline" size={16} color="#FAF6F1" />
+          <Text style={styles.viewPlanText}>{isSaved ? 'View Plan · Saved' : 'View Plan'}</Text>
+        </Pressable>
       </View>
+
+      {/* Smooth depth veil on the card behind — lifts completely as the top card moves away */}
+      {!isTop && dimOpacity ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.cardDimVeil, { opacity: dimOpacity }]}
+        />
+      ) : null}
     </View>
   );
 });
@@ -327,7 +327,7 @@ export function PlanSwipeDeck({
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentPlan = plans[0] ?? null;
-  const nextPlan = plans[1] ?? null;
+  const visiblePlans = useMemo(() => plans.slice(0, 2).reverse(), [plans]);
 
   const currentRef = useRef(currentPlan);
   currentRef.current = currentPlan;
@@ -338,8 +338,9 @@ export function PlanSwipeDeck({
   const widthRef = useRef(width);
   widthRef.current = width;
 
-  // Reset GPU transform values synchronously when React swaps in the next card
-  // so there is ZERO 1-frame snap-back or flash!
+  // Reset GPU transform values synchronously before paint when React promotes the next card
+  // Because each card keeps its own stable key={plan.id}, the promoted card's Image & body
+  // STAY MOUNTED with zero flash, zero blank delay, and zero layout jump!
   useLayoutEffect(() => {
     setImageIdx(0);
     if (safetyTimerRef.current) {
@@ -353,18 +354,18 @@ export function PlanSwipeDeck({
     if (undoEntranceRef.current && currentPlan) {
       undoEntranceRef.current = false;
       translateX.setValue(-Math.min(widthRef.current * 0.85, 360));
-      translateY.setValue(14);
+      translateY.setValue(12);
       Animated.parallel([
         Animated.spring(translateX, {
           toValue: 0,
-          speed: 18,
-          bounciness: 6,
+          speed: 20,
+          bounciness: 5,
           useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.spring(translateY, {
           toValue: 0,
-          speed: 18,
-          bounciness: 6,
+          speed: 20,
+          bounciness: 5,
           useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ]).start();
@@ -380,7 +381,6 @@ export function PlanSwipeDeck({
     };
   }, []);
 
-  // Subtle GPU spring bounce on Heart / Skip / Undo tap
   const bounceIcon = (val: Animated.Value) => {
     val.stopAnimation();
     val.setValue(0.86);
@@ -398,7 +398,6 @@ export function PlanSwipeDeck({
       safetyTimerRef.current = null;
     }
     callbacksRef.current.onDragStateChange?.(false);
-    // Callback removes target from plans[]; useLayoutEffect then resets values in the exact same paint frame
     if (dir === 'right') callbacksRef.current.onSwipeRight(target);
     else callbacksRef.current.onSwipeLeft(target);
   };
@@ -421,18 +420,18 @@ export function PlanSwipeDeck({
       done = true;
       commit(dir, target);
     };
-    safetyTimerRef.current = setTimeout(finishOnce, 320);
+    safetyTimerRef.current = setTimeout(finishOnce, 300);
 
     Animated.parallel([
       Animated.timing(translateX, {
         toValue: exitX,
-        duration: fromButton ? 250 : 190,
+        duration: fromButton ? 230 : 185,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(translateY, {
-        toValue: -18,
-        duration: fromButton ? 250 : 190,
+        toValue: -16,
+        duration: fromButton ? 230 : 185,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
@@ -445,13 +444,13 @@ export function PlanSwipeDeck({
       Animated.spring(translateX, {
         toValue: 0,
         speed: 22,
-        bounciness: 7,
+        bounciness: 6,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.spring(translateY, {
         toValue: 0,
         speed: 22,
-        bounciness: 7,
+        bounciness: 6,
         useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start();
@@ -471,7 +470,7 @@ export function PlanSwipeDeck({
         onPanResponderMove: (_, g) => {
           if (animatingRef.current) return;
           translateX.setValue(g.dx);
-          translateY.setValue(g.dy * 0.2);
+          translateY.setValue(g.dy * 0.18);
         },
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
@@ -494,7 +493,7 @@ export function PlanSwipeDeck({
     () =>
       translateX.interpolate({
         inputRange: [-280, 0, 280],
-        outputRange: ['-11deg', '0deg', '11deg'],
+        outputRange: ['-10deg', '0deg', '10deg'],
         extrapolate: 'clamp',
       }),
     [translateX]
@@ -531,6 +530,15 @@ export function PlanSwipeDeck({
       translateX.interpolate({
         inputRange: [-220, 0, 220],
         outputRange: [0, 10, 0],
+        extrapolate: 'clamp',
+      }),
+    [translateX]
+  );
+  const nextDimOpacity = useMemo(
+    () =>
+      translateX.interpolate({
+        inputRange: [-220, 0, 220],
+        outputRange: [0, 0.22, 0],
         extrapolate: 'clamp',
       }),
     [translateX]
@@ -590,58 +598,49 @@ export function PlanSwipeDeck({
   return (
     <View style={styles.wrap}>
       <View style={[styles.deckStage, { height: cardHeight + 12 }]}>
-        {nextPlan ? (
-          <Animated.View
-            key={`next-${nextPlan.id}`}
-            pointerEvents="none"
-            style={[
-              styles.cardSlot,
-              {
-                zIndex: 2,
-                transform: [{ scale: nextScale }, { translateY: nextTranslateY }],
-              },
-            ]}
-          >
-            <SwipeCardFace
-              plan={nextPlan}
-              cardHeight={cardHeight}
-              isSaved={interestedIds.has(nextPlan.id)}
-              isTop={false}
-              imageIdx={0}
-              onPrevPhoto={handlePrevPhoto}
-              onNextPhoto={handleNextPhoto}
-              onOpenPlan={onOpenPlan}
-            />
-          </Animated.View>
-        ) : null}
-
-        <Animated.View
-          key={`top-${currentPlan.id}`}
-          {...panResponder.panHandlers}
-          style={[
-            styles.cardSlot,
-            {
-              zIndex: 3,
-              transform: [{ translateX }, { translateY }, { rotate }],
-            },
-            Platform.OS === 'web'
-              ? ({ cursor: 'grab', userSelect: 'none', willChange: 'transform' } as any)
-              : null,
-          ]}
-        >
-          <SwipeCardFace
-            plan={currentPlan}
-            cardHeight={cardHeight}
-            isSaved={interestedIds.has(currentPlan.id)}
-            isTop
-            imageIdx={imageIdx}
-            onPrevPhoto={handlePrevPhoto}
-            onNextPhoto={handleNextPhoto}
-            onOpenPlan={onOpenPlan}
-            likeOpacity={likeOpacity}
-            skipOpacity={skipOpacity}
-          />
-        </Animated.View>
+        {visiblePlans.map((plan) => {
+          const isTop = plan.id === currentPlan.id;
+          return (
+            <Animated.View
+              key={plan.id}
+              {...(isTop ? panResponder.panHandlers : {})}
+              pointerEvents={isTop ? 'auto' : 'none'}
+              style={[
+                styles.cardSlot,
+                isTop
+                  ? {
+                      zIndex: 3,
+                      transform: [{ translateX }, { translateY }, { rotate }],
+                    }
+                  : {
+                      zIndex: 2,
+                      transform: [{ scale: nextScale }, { translateY: nextTranslateY }],
+                    },
+                Platform.OS === 'web'
+                  ? ({
+                      cursor: isTop ? 'grab' : 'default',
+                      userSelect: 'none',
+                      willChange: 'transform',
+                    } as any)
+                  : null,
+              ]}
+            >
+              <SwipeCardFace
+                plan={plan}
+                cardHeight={cardHeight}
+                isSaved={interestedIds.has(plan.id)}
+                isTop={isTop}
+                imageIdx={isTop ? imageIdx : 0}
+                onPrevPhoto={handlePrevPhoto}
+                onNextPhoto={handleNextPhoto}
+                onOpenPlan={onOpenPlan}
+                likeOpacity={isTop ? likeOpacity : undefined}
+                skipOpacity={isTop ? skipOpacity : undefined}
+                dimOpacity={isTop ? undefined : nextDimOpacity}
+              />
+            </Animated.View>
+          );
+        })}
       </View>
 
       {/* Bottom 3-Action Dock — GPU spring bounces, zero React re-render delay */}
@@ -725,10 +724,17 @@ const styles = StyleSheet.create({
   wrap: { gap: spacing.md, alignItems: 'center', width: '100%' },
   deckStage: { width: '100%', maxWidth: 440, position: 'relative' },
   cardSlot: { position: 'absolute', left: 0, right: 0, top: 0 },
-  deckCard: { borderRadius: radius.xl, borderWidth: 1, overflow: 'hidden' },
+  deckCard: { borderRadius: radius.xl, borderWidth: 1, overflow: 'hidden', position: 'relative' },
   backgroundCardFlat: { shadowOpacity: 0, elevation: 0 },
-  backgroundDimScrim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(20, 18, 17, 0.24)' },
-  infoPanelHidden: { flex: 0.62 },
+  cardDimVeil: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: '#141211',
+    zIndex: 10,
+  },
   photoArea: { flex: 1.05, position: 'relative', backgroundColor: '#3A3431' },
   fullImg: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },
   galleryTapRow: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', zIndex: 2 },

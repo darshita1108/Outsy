@@ -188,6 +188,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const utilityItems: NavItem[] = [
     {
+      key: 'plus',
+      label: 'OUTSY Plus',
+      href: '/plus',
+      icon: 'sparkles-outline',
+      activeIcon: 'sparkles',
+      match: (p) => p.startsWith('/plus'),
+    },
+    {
       key: 'safety',
       label: 'Safety Centre',
       href: '/safety',

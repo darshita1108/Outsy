@@ -34,6 +34,7 @@ import { CityPicker } from '../../src/components/LocationPicker';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
 import { DatePicker } from '../../src/components/DateTimeField';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
+import { OutsyPlusHeaderPill } from '../../src/components/OutsyPlusEntry';
 import { toLocalDateString } from '../../src/lib/validation';
 import { isSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { resolveImageSource } from '../../src/lib/imageSource';
@@ -462,6 +463,7 @@ export default function DiscoverScreen() {
             </View>
 
             <View style={styles.rightActions}>
+              <OutsyPlusHeaderPill />
               <ModeSwitcherPill />
               <Pressable
                 onPress={openFilters}
@@ -509,6 +511,7 @@ export default function DiscoverScreen() {
             <View style={styles.topHeader}>
               <Text style={[styles.wordmark, { color: theme.text, flexShrink: 0 }]}>outsy</Text>
               <View style={styles.rightActions}>
+                <OutsyPlusHeaderPill />
                 <Pressable
                   onPress={openFilters}
                   accessibilityRole="button"

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Badge, Button, Card, Screen } from '../../src/components/ui';
 import { useSwitchMode } from '../../src/components/ModeSwitcher';
+import { OutsyPlusPromoCard } from '../../src/components/OutsyPlusEntry';
 import {
   ATTRACTION_LABELS,
   DATING_INTENTION_LABELS,
@@ -65,6 +66,9 @@ export default function DateProfileScreen() {
           </Text>
         ) : null}
       </Card>
+
+      {/* OUTSY Plus Pricing & Subscription Card (immediately visible without scrolling) */}
+      <OutsyPlusPromoCard />
 
       {/* Private Date Preferences Summary */}
       <Card style={{ gap: spacing.sm }}>

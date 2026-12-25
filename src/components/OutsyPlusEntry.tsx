@@ -5,12 +5,12 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getRegionalConfig, isIntroOfferEligible } from '../lib/monetizationEngine';
+import { getHeadlinePricing, getRegionalConfig } from '../lib/monetizationEngine';
 import { useMonetizationStore } from '../store/monetizationStore';
 import { useTheme } from '../store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../theme/tokens';
 
-/** Compact editorial pill for Discover headers (Social & Date) */
+/** Clean editorial pill for Discover headers (Social & Date) — no premature price sticker before value */
 export function OutsyPlusHeaderPill() {
   const router = useRouter();
   const theme = useTheme();
@@ -18,15 +18,7 @@ export function OutsyPlusHeaderPill() {
   const introOfferUsed = useMonetizationStore((s) => s.introOfferUsed);
   const tier = useMonetizationStore((s) => s.getEffectiveTier());
 
-  const cfg = getRegionalConfig(region);
-  const introEligible = isIntroOfferEligible({ region, hasUsedIntroBefore: introOfferUsed });
-  const startLabel =
-    tier === 'outsy_plus'
-      ? 'Plus'
-      : introEligible && cfg.introOffer
-      ? cfg.introOffer.displayPrice
-      : cfg.prices.monthly.displayPrice;
-
+  const headline = getHeadlinePricing(region, introOfferUsed);
   const isDark = theme.mode === 'dark';
   const pillBg =
     tier === 'outsy_plus' ? (isDark ? '#213025' : '#DCE6D9') : isDark ? '#3B282A' : '#EEDBD7';
@@ -47,7 +39,7 @@ export function OutsyPlusHeaderPill() {
       accessibilityLabel={
         tier === 'outsy_plus'
           ? 'Manage OUTSY Plus subscription'
-          : `See OUTSY Plus pricing starting at ${startLabel}`
+          : `See OUTSY Plus plans from ${headline.entryCtaLabel}`
       }
       style={({ pressed }) => [
         styles.pill,
@@ -64,14 +56,12 @@ export function OutsyPlusHeaderPill() {
         size={13}
         color={tier === 'outsy_plus' ? theme.success : theme.coral}
       />
-      <Text style={[styles.pillText, { color: pillFg }]}>
-        {tier === 'outsy_plus' ? 'Plus' : `Plus · ${startLabel}`}
-      </Text>
+      <Text style={[styles.pillText, { color: pillFg }]}>Plus</Text>
     </Pressable>
   );
 }
 
-/** High-visibility editorial card placed near the top of Profile & Date Profile */
+/** High-visibility editorial card placed near the top of Profile, Date Profile & Settings */
 export function OutsyPlusPromoCard() {
   const router = useRouter();
   const theme = useTheme();
@@ -80,10 +70,7 @@ export function OutsyPlusPromoCard() {
   const tier = useMonetizationStore((s) => s.getEffectiveTier());
 
   const cfg = getRegionalConfig(region);
-  const introEligible = isIntroOfferEligible({ region, hasUsedIntroBefore: introOfferUsed });
-  const monthlyPrice =
-    introEligible && cfg.introOffer ? cfg.introOffer.displayPrice : cfg.prices.monthly.displayPrice;
-  const annualMonthly = cfg.prices.annual.monthlyEquivalentDisplay;
+  const headline = getHeadlinePricing(region, introOfferUsed);
 
   const isDark = theme.mode === 'dark';
   const cardBg = tier === 'outsy_plus' ? (isDark ? '#213025' : '#DCE6D9') : isDark ? '#322223' : '#242120';
@@ -103,7 +90,7 @@ export function OutsyPlusPromoCard() {
       accessibilityLabel={
         tier === 'outsy_plus'
           ? 'Manage OUTSY Plus subscription'
-          : `Upgrade to OUTSY Plus starting from ${monthlyPrice} per month`
+          : `See OUTSY Plus plans: ${headline.promoSubtitle}`
       }
       style={({ pressed }) => [
         styles.card,
@@ -133,7 +120,7 @@ export function OutsyPlusPromoCard() {
             <Text style={[typography.micro, { color: secondaryFg }]}>
               {tier === 'outsy_plus'
                 ? `${cfg.limits.outsy_plus.socialJoinRequestsPer7d} Social & ${cfg.limits.outsy_plus.dateInterestsPer7d} Date requests/wk · Travel Mode`
-                : `From ${monthlyPrice}/mo · ${annualMonthly} on annual`}
+                : headline.promoSubtitle}
             </Text>
           </View>
         </View>
@@ -157,7 +144,7 @@ export function OutsyPlusPromoCard() {
       {tier !== 'outsy_plus' ? (
         <View style={styles.perksRow}>
           <Text style={[styles.perkText, { color: secondaryFg }]}>
-            {`${cfg.prices.monthly.displayPrice}/mo · ${cfg.prices.quarterly.displayPrice}/3mo · ${cfg.prices.annual.displayPrice}/yr`}
+            {headline.planBreakdownLine}
           </Text>
           <Ionicons name="chevron-forward" size={14} color={secondaryFg} />
         </View>

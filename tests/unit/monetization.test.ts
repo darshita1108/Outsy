@@ -7,6 +7,7 @@ import {
   consumeQuotaIdempotent,
   detectUserRegion,
   evaluateRollingQuota,
+  getHeadlinePricing,
   getRegionalConfig,
   isEntitledToPlus,
   isIntroOfferEligible,
@@ -226,4 +227,36 @@ test('Auto region detection resolves country accurately and paywall hides multi-
   const paywallSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/plus/index.tsx'), 'utf8');
   assert.doesNotMatch(paywallSrc, /REGION_CHIPS/);
   assert.doesNotMatch(paywallSrc, /REGION & CURRENCY/);
+});
+
+test('Headline pricing copy stays consistent across Promo Card, Quota Modal, and Paywall', () => {
+  const inIntro = getHeadlinePricing('IN', false);
+  assert.equal(inIntro.entryPrice, '₹179');
+  assert.equal(inIntro.entryCtaLabel, '₹179 first mo');
+  assert.equal(inIntro.intervalCtaLabel('monthly'), 'Continue · ₹179 (1st mo)');
+  assert.equal(inIntro.intervalCtaLabel('quarterly'), 'Continue · ₹549 / 3 mo');
+  assert.equal(inIntro.intervalCtaLabel('annual'), 'Continue · ₹1,499 / yr');
+  assert.match(inIntro.promoSubtitle, /₹179 1st mo/);
+  assert.match(inIntro.promoSubtitle, /₹219\/mo/);
+  assert.match(inIntro.promoSubtitle, /₹125\/mo billed yearly/);
+
+  const inReturning = getHeadlinePricing('IN', true);
+  assert.equal(inReturning.entryPrice, '₹219');
+  assert.equal(inReturning.entryCtaLabel, '₹219/mo');
+  assert.equal(inReturning.intervalCtaLabel('monthly'), 'Continue · ₹219/mo');
+
+  const us = getHeadlinePricing('US', false);
+  assert.equal(us.entryPrice, '$4.99');
+  assert.equal(us.entryCtaLabel, '$4.99/mo');
+
+  // Ensure no component hardcodes conflicting pricing strings
+  for (const rel of [
+    'src/components/OutsyPlusEntry.tsx',
+    'src/components/QuotaPaywallModal.tsx',
+    'app/plus/index.tsx',
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+    assert.match(src, /getHeadlinePricing/, `${rel} must use getHeadlinePricing`);
+    assert.doesNotMatch(src, /₹(149|169|179|199|219|499|549|1,499)/, `${rel} must not hardcode INR prices`);
+  }
 });

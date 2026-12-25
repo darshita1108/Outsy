@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge, Button, Card, Screen } from '../../src/components/ui';
 import {
+  getHeadlinePricing,
   getRegionalConfig,
   isIntroOfferEligible,
   selectCompliantProvider,
@@ -32,6 +33,10 @@ export default function OutsyPlusScreen() {
   const [busy, setBusy] = useState(false);
 
   const cfg = useMemo(() => getRegionalConfig(m.region), [m.region]);
+  const headline = useMemo(
+    () => getHeadlinePricing(m.region, m.introOfferUsed),
+    [m.region, m.introOfferUsed]
+  );
   const tier = m.getEffectiveTier();
   const activePlatform = getActivePlatform();
   const provider = selectCompliantProvider(activePlatform, m.region);
@@ -175,7 +180,7 @@ export default function OutsyPlusScreen() {
                   {showIntro && cfg.introOffer ? cfg.introOffer.displayPrice : opt.displayPrice}
                 </Text>
                 <Text style={[typography.micro, { color: theme.textMuted }]}>
-                  {opt.monthlyEquivalentDisplay}
+                  {showIntro && cfg.introOffer ? 'first month' : opt.monthlyEquivalentDisplay}
                 </Text>
               </View>
             </Pressable>
@@ -211,7 +216,7 @@ export default function OutsyPlusScreen() {
         title={
           tier === 'outsy_plus'
             ? 'Manage OUTSY Plus'
-            : `Continue · ${selected === 'monthly' && introEligible && cfg.introOffer ? cfg.introOffer.displayPrice : activePrice.displayPrice}`
+            : headline.intervalCtaLabel(selected)
         }
         size="lg"
         loading={busy}

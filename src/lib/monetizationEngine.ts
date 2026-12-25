@@ -879,3 +879,61 @@ export function detectUserRegion(hints?: {
 
   return 'DEFAULT';
 }
+
+// ── Single Source of Truth for UI Headline Pricing Strings ──────────────────
+
+export interface HeadlinePricingCopy {
+  introEligible: boolean;
+  /** e.g. '₹179' (intro) or '₹219' (regular monthly) */
+  entryPrice: string;
+  /** e.g. '₹179 first mo' or '₹219/mo' */
+  entryCtaLabel: string;
+  /** Short, unambiguous subtitle for Profile / Settings promo cards */
+  promoSubtitle: string;
+  /** Consistent plan strip across every card */
+  planBreakdownLine: string;
+  /** Unambiguous CTA label for any selected billing interval */
+  intervalCtaLabel: (interval: BillingInterval) => string;
+}
+
+export function getHeadlinePricing(
+  region: RegionCode,
+  hasUsedIntroBefore: boolean
+): HeadlinePricingCopy {
+  const cfg = getRegionalConfig(region);
+  const introEligible = isIntroOfferEligible({ region, hasUsedIntroBefore });
+  const intro = introEligible && cfg.introOffer ? cfg.introOffer : null;
+
+  const entryPrice = intro ? intro.displayPrice : cfg.prices.monthly.displayPrice;
+  const entryCtaLabel = intro
+    ? `${intro.displayPrice} first mo`
+    : cfg.prices.monthly.monthlyEquivalentDisplay;
+
+  const promoSubtitle = intro
+    ? `${intro.displayPrice} 1st mo (then ${cfg.prices.monthly.monthlyEquivalentDisplay}) · or ${cfg.prices.annual.monthlyEquivalentDisplay} billed yearly`
+    : `${cfg.prices.monthly.monthlyEquivalentDisplay} · or ${cfg.prices.annual.monthlyEquivalentDisplay} billed yearly`;
+
+  const planBreakdownLine = `${cfg.prices.monthly.displayPrice}/mo · ${cfg.prices.quarterly.displayPrice} / 3 mo · ${cfg.prices.annual.displayPrice} / yr`;
+
+  const intervalCtaLabel = (interval: BillingInterval) => {
+    const opt = cfg.prices[interval];
+    if (interval === 'monthly') {
+      return intro
+        ? `Continue · ${intro.displayPrice} (1st mo)`
+        : `Continue · ${opt.displayPrice}/mo`;
+    }
+    if (interval === 'quarterly') {
+      return `Continue · ${opt.displayPrice} / 3 mo`;
+    }
+    return `Continue · ${opt.displayPrice} / yr`;
+  };
+
+  return {
+    introEligible,
+    entryPrice,
+    entryCtaLabel,
+    promoSubtitle,
+    planBreakdownLine,
+    intervalCtaLabel,
+  };
+}

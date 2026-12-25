@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { Button } from './ui';
-import { getRegionalConfig } from '../lib/monetizationEngine';
+import { getHeadlinePricing, getRegionalConfig } from '../lib/monetizationEngine';
 import { useMonetizationStore } from '../store/monetizationStore';
 import { useTheme } from '../store/themeStore';
 import { radius, spacing, typography } from '../theme/tokens';
@@ -18,11 +18,13 @@ export function QuotaPaywallModal() {
   const ctx = useMonetizationStore((s) => s.paywallContext);
   const close = useMonetizationStore((s) => s.closePaywall);
   const region = useMonetizationStore((s) => s.region);
+  const introOfferUsed = useMonetizationStore((s) => s.introOfferUsed);
   const checkQuota = useMonetizationStore((s) => s.checkQuota);
 
   if (!ctx.visible || !ctx.metric) return null;
 
   const cfg = getRegionalConfig(region);
+  const headline = getHeadlinePricing(region, introOfferUsed);
   const quota =
     ctx.metric === 'social_join_requests' ||
     ctx.metric === 'date_interests' ||
@@ -98,7 +100,7 @@ export function QuotaPaywallModal() {
 
           <View style={{ width: '100%', gap: 8, marginTop: 4 }}>
             <Button
-              title={`See OUTSY Plus · ${cfg.prices.monthly.displayPrice}/mo`}
+              title={`See OUTSY Plus · ${headline.entryCtaLabel}`}
               size="lg"
               onPress={() => {
                 close();

@@ -6,6 +6,16 @@ import type { AdminRoleType, Profile } from '../types/database';
 
 WebBrowser.maybeCompleteAuthSession();
 
+function getAuthRedirectUrl(): string {
+  const raw = Linking.createURL('auth/callback');
+  // In Expo Go on iOS over an HTTPS tunnel, Linking.createURL returns `exps://...`,
+  // which Safari cannot open if not registered; Expo Go always handles `exp://`.
+  if (Platform.OS !== 'web' && raw.startsWith('exps://')) {
+    return raw.replace(/^exps:\/\//, 'exp://');
+  }
+  return raw;
+}
+
 export interface AuthProviderStatus {
   email: boolean;
   google: boolean;
@@ -35,7 +45,7 @@ export async function fetchAuthProviderStatus(): Promise<AuthProviderStatus> {
 
 export async function signUpWithEmail(email: string, password: string, fullName: string) {
   assertSupabaseConfigured();
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = getAuthRedirectUrl();
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
@@ -60,7 +70,7 @@ export async function signInWithEmail(email: string, password: string) {
 
 export async function sendEmailMagicLink(email: string) {
   assertSupabaseConfigured();
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = getAuthRedirectUrl();
   const { data, error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
     options: { emailRedirectTo: redirectTo },
@@ -104,7 +114,7 @@ export async function signInWithGoogle() {
       'Google Sign-In is not enabled on this Supabase project yet. Use Email or Magic Link right now, or enable Google in Supabase Dashboard → Authentication → Providers → Google.'
     );
   }
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = getAuthRedirectUrl();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -151,7 +161,7 @@ export async function signInWithGoogle() {
 
 export async function requestPasswordReset(email: string) {
   assertSupabaseConfigured();
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = getAuthRedirectUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
   if (error) throw error;
 }

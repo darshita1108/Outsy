@@ -12,11 +12,22 @@ import {
 import { Link, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, ConfigBanner, Input } from '../../src/components/ui';
-import { signUpWithEmail } from '../../src/services/authService';
-import { useDemoStore } from '../../src/store/demoStore';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Button,
+  Card,
+  ConfigBanner,
+  Input,
+  SegmentedControl,
+} from '../../src/components/ui';
+import {
+  fetchAuthProviderStatus,
+  sendPhoneOtp,
+  signInWithGoogle,
+  signUpWithEmail,
+} from '../../src/services/authService';
 import { useOutseeStore } from '../../src/store/outseeStore';
-import { emailSchema, passwordSchema } from '../../src/lib/validation';
+import { emailSchema, passwordSchema, phoneSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
 import { useTheme } from '../../src/store/themeStore';
 import { OutsyBrandLockup } from '../../src/components/BrandMark';
@@ -27,21 +38,72 @@ const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
 export default function RegisterScreen() {
   const router = useRouter();
   const theme = useTheme();
-  const setDemoEnabled = useDemoStore((s) => s.setEnabled);
-  const setPreviewGuestActive = useOutseeStore((s) => s.setPreviewGuestActive);
   const updateProfileLocal = useOutseeStore((s) => s.updateProfileLocal);
 
+  const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const providersQuery = useQuery({
+    queryKey: ['auth-providers'],
+    queryFn: fetchAuthProviderStatus,
+    enabled: isSupabaseConfigured,
+    staleTime: 60_000,
+  });
+  const phoneEnabled = providersQuery.data?.phone ?? false;
+
+  const handleGoogleSignup = async () => {
+    setError(null);
+    setSuccessMsg(null);
+    if (!isSupabaseConfigured) {
+      setError('Service configuration missing. Please try again.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await signInWithGoogle();
+      if (res && 'completed' in res && res.completed) {
+        router.replace('/');
+      }
+    } catch (e) {
+      setError(normalizeError(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleRegister = async () => {
     setError(null);
     setSuccessMsg(null);
+
+    if (method === 'phone') {
+      const pRes = phoneSchema.safeParse(phone);
+      if (!pRes.success) {
+        setError(pRes.error.issues[0].message);
+        return;
+      }
+      if (!isSupabaseConfigured) {
+        setError('Service configuration missing. Please try again.');
+        return;
+      }
+      setLoading(true);
+      try {
+        await sendPhoneOtp(pRes.data);
+        router.push({ pathname: '/(auth)/otp', params: { phone: pRes.data } });
+      } catch (e) {
+        setError(normalizeError(e));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     if (fullName.trim().length < 2) {
       setError('Enter your name.');
       return;
@@ -56,12 +118,8 @@ export default function RegisterScreen() {
       setError(pRes.error.issues[0].message);
       return;
     }
-
     if (!isSupabaseConfigured) {
-      updateProfileLocal({ fullName: fullName.trim() });
-      setDemoEnabled(true);
-      setPreviewGuestActive(true);
-      router.replace('/onboarding');
+      setError('Service configuration missing. Please try again.');
       return;
     }
 
@@ -132,40 +190,96 @@ export default function RegisterScreen() {
                   </Text>
                 </View>
 
+                {/* Primary 1-tap Gmail / Google signup (Bumble/Hinge style) */}
+                <Button
+                  title={
+                    providersQuery.data?.google === false
+                      ? 'Continue with Google (unavailable)'
+                      : 'Continue with Google'
+                  }
+                  icon="logo-google"
+                  variant="outline"
+                  size="lg"
+                  onPress={handleGoogleSignup}
+                  disabled={loading || providersQuery.data?.google === false}
+                />
+
+                <View style={styles.dividerRow}>
+                  <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+                  <Text style={[typography.micro, { color: theme.textMuted }]}>OR</Text>
+                  <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+                </View>
+
+                <SegmentedControl<'email' | 'phone'>
+                  value={method}
+                  onChange={(v) => {
+                    setMethod(v);
+                    setError(null);
+                    setSuccessMsg(null);
+                  }}
+                  options={[
+                    { key: 'email', label: 'Email' },
+                    { key: 'phone', label: 'Phone OTP' },
+                  ]}
+                />
+
                 <View style={{ gap: spacing.md }}>
-                  <Input
-                    label="Your name"
-                    placeholder="Ananya Rao"
-                    leftIcon="person-outline"
-                    value={fullName}
-                    onChangeText={setFullName}
-                  />
-                  <Input
-                    label="Email address"
-                    placeholder="you@example.com"
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    leftIcon="mail-outline"
-                    value={email}
-                    onChangeText={setEmail}
-                  />
-                  <Input
-                    label="Password"
-                    placeholder="At least 8 characters"
-                    secureTextEntry={!showPassword}
-                    leftIcon="lock-closed-outline"
-                    value={password}
-                    onChangeText={setPassword}
-                    rightAction={
-                      <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
-                        <Ionicons
-                          name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                          size={19}
-                          color={theme.textMuted}
-                        />
-                      </Pressable>
-                    }
-                  />
+                  {method === 'email' ? (
+                    <>
+                      <Input
+                        label="Your name"
+                        placeholder="Ananya Rao"
+                        leftIcon="person-outline"
+                        value={fullName}
+                        onChangeText={setFullName}
+                      />
+                      <Input
+                        label="Email address"
+                        placeholder="you@example.com"
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        leftIcon="mail-outline"
+                        value={email}
+                        onChangeText={setEmail}
+                      />
+                      <Input
+                        label="Password"
+                        placeholder="At least 8 characters"
+                        secureTextEntry={!showPassword}
+                        leftIcon="lock-closed-outline"
+                        value={password}
+                        onChangeText={setPassword}
+                        rightAction={
+                          <Pressable onPress={() => setShowPassword((s) => !s)} hitSlop={8}>
+                            <Ionicons
+                              name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                              size={19}
+                              color={theme.textMuted}
+                            />
+                          </Pressable>
+                        }
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Input
+                        label="Phone number"
+                        placeholder="+91 98765 43210"
+                        keyboardType="phone-pad"
+                        leftIcon="call-outline"
+                        value={phone}
+                        onChangeText={setPhone}
+                      />
+                      {providersQuery.data && !phoneEnabled ? (
+                        <View style={[styles.banner, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+                          <Ionicons name="information-circle-outline" size={16} color={theme.textMuted} />
+                          <Text style={[typography.micro, { color: theme.textMuted, flex: 1 }]}>
+                            Phone SMS OTP requires Twilio credentials in Supabase. Use Continue with Google or Email above for instant signup.
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  )}
 
                   {error ? (
                     <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
@@ -180,7 +294,13 @@ export default function RegisterScreen() {
                     </View>
                   ) : null}
 
-                  <Button title="Get Started" onPress={handleRegister} loading={loading} size="lg" />
+                  <Button
+                    title={method === 'phone' ? 'Send Verification Code' : 'Get Started'}
+                    onPress={handleRegister}
+                    loading={loading}
+                    disabled={method === 'phone' && Boolean(providersQuery.data) && !phoneEnabled}
+                    size="lg"
+                  />
                 </View>
 
                 <View style={styles.footerRow}>
@@ -226,16 +346,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   brandBlock: { alignItems: 'center', gap: 4, marginBottom: spacing.xs },
-  wordmark: {
-    fontFamily: fontFamilies.serifBold,
-    fontSize: 44,
-    lineHeight: 50,
-    letterSpacing: -1.2,
-    color: '#FAF6F1',
-    textShadowColor: 'rgba(24, 18, 28, 0.35)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
-  },
   tagline: {
     ...typography.caption,
     fontSize: 14,
@@ -243,11 +353,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   card: {
-    gap: spacing.lg,
+    gap: spacing.md,
     borderRadius: radius.xl,
     borderWidth: 1,
     ...shadows.elevated,
   },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  dividerLine: { flex: 1, height: 1 },
   banner: {
     flexDirection: 'row',
     alignItems: 'flex-start',

@@ -149,12 +149,15 @@ export default function LoginScreen() {
     setError(null);
     setSuccessMsg(null);
     if (!isSupabaseConfigured) {
-      setError('Backend credentials are not configured in .env yet.');
+      setError('Service configuration missing. Please check your connection and try again.');
       return;
     }
     setLoading(true);
     try {
-      await signInWithGoogle();
+      const res = await signInWithGoogle();
+      if (res && 'completed' in res && res.completed) {
+        router.replace('/');
+      }
     } catch (e) {
       setError(normalizeError(e));
     } finally {

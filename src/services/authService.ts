@@ -35,10 +35,12 @@ export async function fetchAuthProviderStatus(): Promise<AuthProviderStatus> {
 
 export async function signUpWithEmail(email: string, password: string, fullName: string) {
   assertSupabaseConfigured();
+  const redirectTo = Linking.createURL('auth/callback');
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
     options: {
+      emailRedirectTo: redirectTo,
       data: { full_name: fullName.trim() },
     },
   });
@@ -114,6 +116,9 @@ export async function signInWithGoogle() {
 
   if (Platform.OS !== 'web' && data?.url) {
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type === 'cancel' || result.type === 'dismiss') {
+      return { ...data, completed: false };
+    }
     if (result.type === 'success' && result.url) {
       const parsed = new URL(result.url);
       const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
@@ -129,17 +134,19 @@ export async function signInWithGoogle() {
       if (code) {
         const { error: exErr } = await supabase.auth.exchangeCodeForSession(code);
         if (exErr) throw exErr;
+        return { ...data, completed: true };
       } else {
         const access_token = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
         const refresh_token = hashParams.get('refresh_token') ?? parsed.searchParams.get('refresh_token');
         if (access_token && refresh_token) {
           const { error: sessErr } = await supabase.auth.setSession({ access_token, refresh_token });
           if (sessErr) throw sessErr;
+          return { ...data, completed: true };
         }
       }
     }
   }
-  return data;
+  return { ...data, completed: false };
 }
 
 export async function requestPasswordReset(email: string) {

@@ -32,6 +32,7 @@ import { useDemoStore } from '../../src/store/demoStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, phoneSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
+import { OutsyBrandLockup } from '../../src/components/BrandMark';
 import { useTheme } from '../../src/store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
@@ -394,7 +395,7 @@ export default function LoginScreen() {
               </View>
 
               <View style={styles.mobileBrand}>
-                <Text style={styles.mobileWordmark}>outsy</Text>
+                <OutsyBrandLockup size="lg" lightText />
                 <Text style={styles.mobileTagline}>
                   Discover amazing plans and the people behind them.
                 </Text>
@@ -422,7 +423,7 @@ export default function LoginScreen() {
         />
             <View style={styles.heroScrim} />
             <View style={styles.heroInner}>
-              <Text style={styles.heroWordmark}>outsy</Text>
+              <OutsyBrandLockup size="lg" lightText />
 
               <View style={{ gap: spacing.sm }}>
                 <Text style={styles.heroHeadline}>

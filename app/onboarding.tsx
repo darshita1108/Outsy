@@ -24,6 +24,7 @@ import { useAuthStore } from '../src/store/authStore';
 import { useModeStore } from '../src/store/modeStore';
 import { useOutseeStore } from '../src/store/outseeStore';
 import { useTheme } from '../src/store/themeStore';
+import { OutsyBrandLockup } from '../src/components/BrandMark';
 import { fontFamilies, radius, shadows, spacing, typography } from '../src/theme/tokens';
 
 const ALL_SET_HERO = require('../assets/all-set-hero.jpg');
@@ -297,7 +298,7 @@ export default function OnboardingScreen() {
     <Screen scroll maxWidth={520} contentContainerStyle={styles.container}>
       {/* Brand + Progress */}
       <View style={styles.headerBlock}>
-        <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
+        <OutsyBrandLockup size="md" />
         <View style={styles.progressRow}>
           {[0, 1, 2, 3].map((idx) => (
             <View

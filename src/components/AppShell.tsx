@@ -17,6 +17,7 @@ import { useOutseeStore } from '../store/outseeStore';
 import { MODE_ACCENTS, useModeStore } from '../store/modeStore';
 import { useTheme, useThemeStore } from '../store/themeStore';
 import { Avatar } from './ui';
+import { OutsyLogoMark } from './BrandMark';
 import { ModeSegmentedToggle } from './ModeSwitcher';
 import { radius, shadows, spacing, typography } from '../theme/tokens';
 
@@ -250,12 +251,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           accessibilityLabel="OUTSY Home"
           style={[styles.brandRow, { cursor: 'pointer' } as ViewStyle]}
         >
-          <View style={[styles.logoMark, { backgroundColor: mood.badgeBg }]}>
-            <Ionicons
-              name={visualMode === 'date' ? 'heart' : 'compass'}
-              size={20}
-              color={mood.badgeFg}
-            />
+          <View style={[styles.logoMark, { backgroundColor: theme.background, borderWidth: 1, borderColor: theme.border }]}>
+            <OutsyLogoMark size={24} />
           </View>
           <View style={{ flex: 1 }}>
             <Text

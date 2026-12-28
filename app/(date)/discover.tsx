@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button, Chip, EmptyState, Screen } from '../../src/components/ui';
 import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
 import { OutsyPlusHeaderPill } from '../../src/components/OutsyPlusEntry';
+import { OutsyBrandLockup } from '../../src/components/BrandMark';
 import { DatePlanDeck } from '../../src/components/DatePlanDeck';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
 import { DatePicker } from '../../src/components/DateTimeField';
@@ -230,7 +231,7 @@ export default function DateDiscoverScreen() {
       {/* Responsive 2-row Mobile Header (zero city/mode overlap on 320px–430px!) */}
       <View style={styles.headerBlock}>
         <View style={styles.topRow}>
-          <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
+          <OutsyBrandLockup size="sm" />
           <View style={styles.topIcons}>
             <OutsyPlusHeaderPill />
             <Pressable

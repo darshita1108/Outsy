@@ -244,6 +244,10 @@ test('Branding integrity: app.json and primary wordmarks use OUTSY / outsy witho
   assert.equal(appJson.expo.web.name, 'OUTSY');
   assert.equal(appJson.expo.web.shortName, 'OUTSY');
 
+  const brandMarkSrc = fs.readFileSync(path.join(root, 'src/components/BrandMark.tsx'), 'utf8');
+  assert.equal(/>\s*outsy\s*</i.test(brandMarkSrc), true, 'BrandMark.tsx must contain outsy wordmark');
+  assert.equal(/>\s*outsy\.\s*</i.test(brandMarkSrc), false, 'BrandMark.tsx must not contain outsy.');
+
   for (const relPath of [
     'app/(tabs)/explore.tsx',
     'app/(auth)/welcome.tsx',
@@ -256,7 +260,11 @@ test('Branding integrity: app.json and primary wordmarks use OUTSY / outsy witho
     const src = fs.readFileSync(path.join(root, relPath), 'utf8');
     assert.equal(/>\s*outsee\.\s*</i.test(src), false, `${relPath} must not contain outsee.`);
     assert.equal(/>\s*outsy\.\s*</i.test(src), false, `${relPath} must not contain outsy.`);
-    assert.equal(/>\s*outsy\s*</i.test(src), true, `${relPath} must contain outsy wordmark`);
+    assert.equal(
+      />\s*outsy\s*</i.test(src) || /<OutsyBrandLockup\b/.test(src),
+      true,
+      `${relPath} must contain outsy wordmark or OutsyBrandLockup`
+    );
   }
 
   const inboxSrc = fs.readFileSync(path.join(root, 'app/(tabs)/inbox.tsx'), 'utf8');

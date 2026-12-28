@@ -25,6 +25,7 @@ import { useDateStore } from '../src/store/dateStore';
 import { useModeStore } from '../src/store/modeStore';
 import { useOutseeStore } from '../src/store/outseeStore';
 import { useTheme } from '../src/store/themeStore';
+import { OutsyBrandLockup } from '../src/components/BrandMark';
 import { isSupabaseConfigured, normalizeError, supabase } from '../src/lib/supabase';
 import { fontFamilies, radius, spacing, typography } from '../src/theme/tokens';
 import { showAlert } from '../src/lib/alert';
@@ -203,7 +204,7 @@ export default function DateOnboardingScreen() {
         >
           <Ionicons name="arrow-back" size={18} color={theme.text} />
         </Pressable>
-        <Text style={[styles.wordmark, { color: theme.text }]}>outsy</Text>
+        <OutsyBrandLockup size="md" />
         <View style={{ width: 38 }} />
       </View>
 

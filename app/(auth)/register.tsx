@@ -19,6 +19,7 @@ import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, passwordSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
 import { useTheme } from '../../src/store/themeStore';
+import { OutsyBrandLockup } from '../../src/components/BrandMark';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
 const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
@@ -113,7 +114,7 @@ export default function RegisterScreen() {
               </View>
 
               <View style={styles.brandBlock}>
-                <Text style={styles.wordmark}>outsy</Text>
+                <OutsyBrandLockup size="lg" lightText />
                 <Text style={styles.tagline}>
                   Discover amazing plans and the people behind them.
                 </Text>

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { useDemoStore } from '../../src/store/demoStore';
 import { isSupabaseConfigured } from '../../src/lib/supabase';
+import { OutsyBrandLockup } from '../../src/components/BrandMark';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
 const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
@@ -69,7 +70,7 @@ export default function WelcomeScreen() {
           <View style={styles.desktopScrim} />
 
           <View style={styles.desktopTopCopy}>
-            <Text style={styles.wordmarkLarge}>outsy</Text>
+            <OutsyBrandLockup size="lg" lightText />
             <Text style={styles.desktopTagline}>
               Discover amazing plans{'\n'}and the people behind them.
             </Text>
@@ -147,7 +148,7 @@ export default function WelcomeScreen() {
 
       <SafeAreaView style={styles.mobileSafe}>
         <View style={styles.mobileHeader}>
-          <Text style={styles.wordmark}>outsy</Text>
+          <OutsyBrandLockup size="md" lightText />
           <Text style={styles.mobileTagline}>
             Discover amazing plans{'\n'}and the people behind them.
           </Text>

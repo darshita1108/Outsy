@@ -136,6 +136,13 @@ export default function DateInterestedScreen() {
                 <Text style={[typography.h3, { color: theme.text }]} numberOfLines={1}>
                   {plan.title}
                 </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Avatar uri={plan.creatorAvatarUrl} name={plan.creatorName} size={20} />
+                  <Text style={[typography.captionStrong, { color: theme.textSecondary }]} numberOfLines={1}>
+                    {plan.creatorName}
+                    {plan.creatorAge ? `, ${plan.creatorAge}` : ''}
+                  </Text>
+                </View>
                 <Text style={[typography.micro, { color: theme.textMuted }]}>
                   {`${format(new Date(plan.startsAt), 'EEE, d MMM · h:mm a')} · ${plan.area}`}
                 </Text>

@@ -71,8 +71,11 @@ export default function WelcomeScreen() {
 
           <View style={styles.desktopTopCopy}>
             <OutsyBrandLockup size="lg" lightText />
+            <Text style={styles.desktopHeroTitle}>
+              Never skip a plan{'\n'}for lack of company.
+            </Text>
             <Text style={styles.desktopTagline}>
-              Discover amazing plans{'\n'}and the people behind them.
+              Join rooftop dinners, concerts, coffee dates{'\n'}&amp; weekend escapes around you.
             </Text>
           </View>
         </View>
@@ -136,16 +139,41 @@ export default function WelcomeScreen() {
         resizeMode="cover"
       />
       <View style={styles.mobileScrim} pointerEvents="none" />
+      <View style={styles.mobileBottomScrim} pointerEvents="none" />
 
       <SafeAreaView style={styles.mobileSafe}>
         <View style={styles.mobileHeader}>
-          <OutsyBrandLockup size="md" lightText />
-          <Text style={styles.mobileTagline}>
-            Discover amazing plans{'\n'}and the people behind them.
-          </Text>
+          <OutsyBrandLockup size="lg" lightText />
+          <View style={styles.eyebrowPill}>
+            <Ionicons name="sparkles" size={11} color="#EEDBD7" />
+            <Text style={styles.eyebrowPillText}>REAL PLANS · REAL PEOPLE</Text>
+          </View>
         </View>
 
         <View style={styles.mobileFooter}>
+          <View style={styles.heroCopyBlock}>
+            <Text style={styles.heroHeadline}>
+              Never skip a plan{'\n'}for lack of company.
+            </Text>
+            <Text style={styles.heroSubcopy}>
+              Join rooftop dinners, live gigs, coffee dates &amp; weekend escapes around you — no group chat required.
+            </Text>
+            <View style={styles.useCaseRow}>
+              <View style={styles.useCasePill}>
+                <Ionicons name="wine-outline" size={13} color="#FAF6F1" />
+                <Text style={styles.useCaseText}>Dinners &amp; Cafes</Text>
+              </View>
+              <View style={styles.useCasePill}>
+                <Ionicons name="musical-notes-outline" size={13} color="#FAF6F1" />
+                <Text style={styles.useCaseText}>Gigs &amp; Movies</Text>
+              </View>
+              <View style={styles.useCasePill}>
+                <Ionicons name="heart-outline" size={13} color="#EEDBD7" />
+                <Text style={styles.useCaseText}>1-to-1 Dates</Text>
+              </View>
+            </View>
+          </View>
+
           <Pressable
             onPress={handleGetStarted}
             accessibilityRole="button"
@@ -164,7 +192,7 @@ export default function WelcomeScreen() {
             accessibilityLabel="Log In"
             style={({ pressed }) => [styles.loginLinkBtn, { opacity: pressed ? 0.72 : 1 }]}
           >
-            <Text style={styles.loginLinkText}>Log In</Text>
+            <Text style={styles.loginLinkText}>Already have an account? Log In</Text>
           </Pressable>
         </View>
       </SafeAreaView>
@@ -179,43 +207,91 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     top: 0,
+    height: 220,
+    backgroundColor: 'rgba(18, 14, 18, 0.42)',
+  },
+  mobileBottomScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(22, 18, 22, 0.28)',
+    height: 410,
+    backgroundColor: 'rgba(18, 14, 18, 0.72)',
   },
   mobileSafe: {
     flex: 1,
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xxxl + 16,
-    paddingBottom: spacing.xxl,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
   },
   mobileHeader: {
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 10,
   },
-  wordmark: {
-    fontFamily: fontFamilies.serifBold,
-    fontSize: 50,
-    lineHeight: 56,
-    letterSpacing: -1.4,
+  eyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(250, 246, 241, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 246, 241, 0.22)',
+  },
+  eyebrowPillText: {
+    fontFamily: fontFamilies.bodyBold,
+    fontSize: 10.5,
+    letterSpacing: 1.1,
     color: '#FAF6F1',
-    textShadowColor: 'rgba(24, 18, 28, 0.28)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 10,
-  },
-  mobileTagline: {
-    ...typography.bodyMedium,
-    fontSize: 16,
-    lineHeight: 23,
-    color: 'rgba(250, 246, 241, 0.94)',
-    textAlign: 'center',
-    textShadowColor: 'rgba(24, 18, 28, 0.35)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 6,
   },
   mobileFooter: {
-    gap: spacing.xs + 2,
+    gap: spacing.sm + 2,
     alignItems: 'center',
+    width: '100%',
+  },
+  heroCopyBlock: {
+    width: '100%',
+    gap: 10,
+    marginBottom: 6,
+  },
+  heroHeadline: {
+    fontFamily: fontFamilies.serifBold,
+    fontSize: 33,
+    lineHeight: 38,
+    letterSpacing: -0.9,
+    color: '#FAF6F1',
+    textAlign: 'left',
+  },
+  heroSubcopy: {
+    fontFamily: fontFamilies.body,
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: 'rgba(250, 246, 241, 0.88)',
+    textAlign: 'left',
+  },
+  useCaseRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 2,
+  },
+  useCasePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(250, 246, 241, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(250, 246, 241, 0.2)',
+  },
+  useCaseText: {
+    fontFamily: fontFamilies.bodySemi,
+    fontSize: 12,
+    color: '#FAF6F1',
   },
   ivoryCta: {
     width: '100%',
@@ -228,23 +304,25 @@ const styles = StyleSheet.create({
   },
   ivoryCtaText: {
     fontFamily: fontFamilies.bodyBold,
-    fontSize: 16,
+    fontSize: 16.5,
     color: '#242120',
   },
   loginLinkBtn: {
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 20,
   },
   loginLinkText: {
     fontFamily: fontFamilies.bodySemi,
-    fontSize: 15.5,
+    fontSize: 14.5,
     color: '#FAF6F1',
-    textDecorationLine: 'underline',
   },
-  mockMobileText: {
-    fontFamily: fontFamilies.bodyMed,
-    fontSize: 12.5,
-    color: 'rgba(250, 246, 241, 0.78)',
+  desktopHeroTitle: {
+    fontFamily: fontFamilies.serifBold,
+    fontSize: 40,
+    lineHeight: 45,
+    letterSpacing: -1,
+    color: '#FAF6F1',
+    marginTop: 8,
   },
   desktopRoot: {
     flex: 1,

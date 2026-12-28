@@ -224,7 +224,8 @@ export default function DateDiscoverScreen() {
 
   return (
     <Screen
-      scroll={!isDragging}
+      scroll
+      scrollEnabled={!isDragging}
       maxWidth={680}
       contentContainerStyle={[styles.container, isWide && { paddingBottom: 48 }]}
     >

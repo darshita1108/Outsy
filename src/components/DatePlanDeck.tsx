@@ -2,7 +2,7 @@
 // Pre-renders FULL card content for both top and next cards with stable keys so swiping left/right
 // is instant with zero blank delay, zero image reload, and zero remount flicker.
 
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -88,14 +88,29 @@ const DateCardFace = memo(function DateCardFace({
     <View style={[styles.card, { height: cardHeight }, isTop ? shadows.elevated : styles.backgroundCardFlat]}>
       {/* Photo top section */}
       <View style={styles.photoWrap}>
-        <Image
-          source={resolveImageSource(gallery[activeIdx])}
-          fadeDuration={0}
-          style={styles.photo}
-          resizeMode="cover"
-        />
         {isTop && gallery.length > 1 ? (
-          <View style={styles.tapZones}>
+          gallery.map((uri, idx) => (
+            <Image
+              key={`${uri}-${idx}`}
+              source={resolveImageSource(uri)}
+              fadeDuration={0}
+              style={[
+                styles.photo,
+                { opacity: idx === activeIdx ? 1 : 0, zIndex: idx === activeIdx ? 1 : 0 },
+              ]}
+              resizeMode="cover"
+            />
+          ))
+        ) : (
+          <Image
+            source={resolveImageSource(gallery[activeIdx])}
+            fadeDuration={0}
+            style={styles.photo}
+            resizeMode="cover"
+          />
+        )}
+        {isTop && gallery.length > 1 ? (
+          <View style={styles.tapZones} pointerEvents="box-none">
             <Pressable style={{ flex: 1 }} onPress={onPrevPhoto} accessibilityLabel="Previous photo" />
             <Pressable style={{ flex: 1 }} onPress={onNextPhoto} accessibilityLabel="Next photo" />
           </View>
@@ -442,16 +457,19 @@ export function DatePlanDeck({
     [translateX]
   );
 
-  const getGalleryLen = (cur: DatePlanRecord | undefined) =>
-    cur ? buildDateCardGallery(cur, DEMO_DATE_USERS[cur.creatorId]?.photos).length : 1;
-  const handlePrevPhoto = () => {
+  const getGalleryLen = useCallback(
+    (cur: DatePlanRecord | undefined) =>
+      cur ? buildDateCardGallery(cur, DEMO_DATE_USERS[cur.creatorId]?.photos).length : 1,
+    []
+  );
+  const handlePrevPhoto = useCallback(() => {
     const len = getGalleryLen(currentRef.current?.plan);
     if (len > 1) setPhotoIdx((i) => (i > 0 ? i - 1 : len - 1));
-  };
-  const handleNextPhoto = () => {
+  }, [getGalleryLen]);
+  const handleNextPhoto = useCallback(() => {
     const len = getGalleryLen(currentRef.current?.plan);
     if (len > 1) setPhotoIdx((i) => (i + 1) % len);
-  };
+  }, [getGalleryLen]);
   const handleUndo = () => {
     if (!canUndo || animatingRef.current) return;
     triggerHaptic('light');

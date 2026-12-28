@@ -125,12 +125,27 @@ const SwipeCardFace = memo(function SwipeCardFace({
       ]}
     >
       <View style={styles.photoArea}>
-        <Image
-          source={resolveImageSource(activeUri)}
-          fadeDuration={0}
-          style={styles.fullImg}
-          resizeMode="cover"
-        />
+        {isTop && gallery.length > 1 ? (
+          gallery.map((uri, idx) => (
+            <Image
+              key={`${uri}-${idx}`}
+              source={resolveImageSource(uri)}
+              fadeDuration={0}
+              style={[
+                styles.fullImg,
+                { opacity: idx === activeIdx ? 1 : 0, zIndex: idx === activeIdx ? 1 : 0 },
+              ]}
+              resizeMode="cover"
+            />
+          ))
+        ) : (
+          <Image
+            source={resolveImageSource(activeUri)}
+            fadeDuration={0}
+            style={styles.fullImg}
+            resizeMode="cover"
+          />
+        )}
 
         {isTop && gallery.length > 1 ? (
           <View style={styles.galleryTapRow} pointerEvents="box-none">

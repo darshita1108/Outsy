@@ -12,6 +12,11 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://apkvefzubzqfpvhexxdd.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFwa3ZlZnp1YnpxZnB2aGV4eGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NjQyNDAsImV4cCI6MjExMzQ0MDI0MH0.H9aifuHdd8R5WLj7GMOZXT794c1Ax1fo86v17caT6hw",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "e108bb1d-9617-4633-a6ce-a92c891326d3"
       }
     },
     "production": {
@@ -21,6 +26,11 @@
       },
       "ios": {
         "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://apkvefzubzqfpvhexxdd.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFwa3ZlZnp1YnpxZnB2aGV4eGRkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc4NjQyNDAsImV4cCI6MjExMzQ0MDI0MH0.H9aifuHdd8R5WLj7GMOZXT794c1Ax1fo86v17caT6hw",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "e108bb1d-9617-4633-a6ce-a92c891326d3"
       }
     }
   },

@@ -4,11 +4,14 @@
     "slug": "outsy",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "scheme": "outsy",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#FAF6F1"
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
     },
     "ios": {
       "supportsTablet": true,
@@ -25,7 +28,8 @@
     "android": {
       "package": "com.outsy.app",
       "adaptiveIcon": {
-        "backgroundColor": "#17132C"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -62,6 +66,7 @@
     "web": {
       "bundler": "metro",
       "output": "single",
+      "favicon": "./assets/favicon.png",
       "name": "OUTSY",
       "shortName": "OUTSY",
       "description": "Discover plans. Meet people. Make it happen.",

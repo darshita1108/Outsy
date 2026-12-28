@@ -423,20 +423,11 @@ export function DatePlanDeck({
       }),
     [translateX]
   );
-  const nextScale = useMemo(
-    () =>
-      translateX.interpolate({
-        inputRange: [-220, 0, 220],
-        outputRange: [1, 0.96, 1],
-        extrapolate: 'clamp',
-      }),
-    [translateX]
-  );
   const nextTranslateY = useMemo(
     () =>
       translateX.interpolate({
         inputRange: [-220, 0, 220],
-        outputRange: [0, 10, 0],
+        outputRange: [0, 8, 0],
         extrapolate: 'clamp',
       }),
     [translateX]
@@ -510,7 +501,7 @@ export function DatePlanDeck({
                     }
                   : {
                       zIndex: 2,
-                      transform: [{ scale: nextScale }, { translateY: nextTranslateY }],
+                      transform: [{ translateY: nextTranslateY }],
                     },
                 Platform.OS === 'web'
                   ? ({
@@ -603,7 +594,7 @@ export function DatePlanDeck({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: spacing.sm + 2, alignItems: 'center', width: '100%' },
+  wrap: { gap: spacing.sm + 2, alignItems: 'center', width: '100%', overflow: 'hidden' },
   stage: { width: '100%', maxWidth: 440, position: 'relative' },
   slot: { position: 'absolute', left: 0, right: 0, top: 0 },
   card: {
@@ -624,8 +615,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#1C1013',
     zIndex: 10,
   },
-  photoWrap: { flex: 1.08, position: 'relative', backgroundColor: '#3A282B' },
-  photo: { width: '100%', height: '100%' },
+  photoWrap: { flex: 1.08, position: 'relative', overflow: 'hidden', backgroundColor: '#3A282B' },
+  photo: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, width: '100%', height: '100%' },
   tapZones: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', zIndex: 2 },
   topScrim: { position: 'absolute', left: 0, right: 0, top: 0, height: 68, backgroundColor: 'rgba(28, 16, 19, 0.36)' },
   photoBottomScrim: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 84, backgroundColor: 'rgba(28, 16, 19, 0.62)', zIndex: 2 },

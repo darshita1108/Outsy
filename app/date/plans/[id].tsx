@@ -197,9 +197,13 @@ export default function DatePlanDetailScreen() {
 
   return (
     <Screen scroll maxWidth={680} contentContainerStyle={styles.container}>
-      {/* Hero Image + Floating Header */}
+      {/* 1. PERSON-FIRST HERO: Main portrait photo of the person + Floating Header */}
       <View style={styles.heroWrap}>
-        <Image source={resolveImageSource(plan.coverImageUrl)} style={styles.heroImg} resizeMode="cover" />
+        <Image
+          source={resolveImageSource(plan.creatorAvatarUrl ?? plan.coverImageUrl)}
+          style={styles.heroImg}
+          resizeMode="cover"
+        />
         <View style={styles.heroTopBar}>
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(date)/discover'))}
@@ -245,60 +249,41 @@ export default function DatePlanDetailScreen() {
         </View>
       ) : null}
 
-      <View style={styles.wrap}>
-        <Badge label={`${plan.categoryName} · 1-to-1`} tone="accent" />
-        <Badge
-          label={plan.status === 'cancelled' ? 'Cancelled' : plan.status === 'filled' ? 'Confirmed' : '1 spot open'}
-          tone={plan.status === 'cancelled' ? 'error' : plan.status === 'filled' ? 'success' : 'neutral'}
-        />
-        {vibeDef ? <Badge label={`${vibeDef.emoji} ${vibeDef.label}`} tone="neutral" /> : null}
-        {plan.discloseIntention && plan.intentionOverride ? (
-          <Badge label={DATING_INTENTION_LABELS[plan.intentionOverride]} tone="neutral" />
-        ) : null}
-      </View>
-
-      <Text style={[typography.display, { color: theme.text }]}>{plan.title}</Text>
-
+      {/* Person Identity, Bio, Interests, Chemistry & Vibe Prompts FIRST */}
       <Card style={{ gap: spacing.sm }}>
-        <InfoRow icon="calendar-outline" text={format(new Date(plan.startsAt), 'EEEE, d MMM · h:mm a')} />
-        <InfoRow
-          icon="location-outline"
-          text={`${plan.area}, ${plan.city}${compat.distanceKm != null ? ` · ${compat.distanceKm} km away` : ''}`}
-        />
-        <InfoRow icon="wallet-outline" text={`${plan.budgetLabel} per person`} />
-      </Card>
-
-      {plan.description ? (
-        <Card style={{ gap: 6 }}>
-          <Text style={[typography.h2, { color: theme.text }]}>About this date</Text>
-          <Text style={[typography.body, { color: theme.textSecondary, lineHeight: 22 }]}>
-            {plan.description}
-          </Text>
-        </Card>
-      ) : null}
-
-      {/* Host Preview Card */}
-      <Card style={{ gap: spacing.sm }}>
-        <Text style={[typography.micro, { color: theme.textMuted }]}>HOSTED BY</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Avatar uri={plan.creatorAvatarUrl} name={plan.creatorName} size={52} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Text style={[typography.h2, { color: theme.text }]}>
-                {plan.creatorName}
-                {plan.creatorAge ? `, ${plan.creatorAge}` : ''}
-              </Text>
-              {plan.creatorVerified ? (
-                <Ionicons name="checkmark-circle" size={16} color={theme.success} />
-              ) : null}
-            </View>
-            {creator.bio ? (
-              <Text style={[typography.caption, { color: theme.textSecondary }]} numberOfLines={2}>
-                {creator.bio}
-              </Text>
+        <View style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Text style={[typography.display, { color: theme.text }]}>
+              {plan.creatorName}
+              {plan.creatorAge ? `, ${plan.creatorAge}` : ''}
+            </Text>
+            {plan.creatorVerified ? (
+              <Ionicons name="checkmark-circle" size={20} color={theme.success} />
             ) : null}
           </View>
+          <Text style={[typography.caption, { color: theme.textMuted }]}>
+            {`${creator.locality ? `${creator.locality}, ` : ''}${plan.city}${compat.distanceKm != null ? ` · ${compat.distanceKm} km away` : ''}`}
+            {creator.occupation ? ` · ${creator.occupation}` : ''}
+          </Text>
+          {plan.discloseIntention && plan.intentionOverride ? (
+            <View style={{ alignSelf: 'flex-start', marginTop: 2 }}>
+              <Badge label={DATING_INTENTION_LABELS[plan.intentionOverride]} tone="accent" />
+            </View>
+          ) : null}
         </View>
+
+        {creator.bio ? (
+          <Text style={[typography.body, { color: theme.textSecondary, lineHeight: 22 }]}>
+            {creator.bio}
+          </Text>
+        ) : null}
+
+        {creator.languages?.length ? (
+          <Text style={[typography.micro, { color: theme.textMuted }]}>
+            {`Speaks ${creator.languages.join(' · ')}`}
+          </Text>
+        ) : null}
+
         {chemistry.length > 0 && !isHost ? (
           <View style={[styles.chemistryBox, { backgroundColor: theme.sage }]}>
             <Text style={[typography.micro, { color: theme.success }]}>CHEMISTRY PREVIEW</Text>
@@ -309,16 +294,76 @@ export default function DatePlanDetailScreen() {
               </View>
             ))}
           </View>
-        ) : shared.length > 0 ? (
-          <View style={{ gap: 6, paddingTop: 4 }}>
-            <Text style={[typography.micro, { color: theme.success }]}>SHARED INTERESTS</Text>
+        ) : null}
+
+        {(shared.length > 0 || creator.interests?.length) ? (
+          <View style={{ gap: 6, paddingTop: 2 }}>
+            <Text style={[typography.micro, { color: theme.textMuted }]}>
+              {shared.length > 0 ? 'SHARED & PERSONAL INTERESTS' : 'INTERESTS'}
+            </Text>
             <View style={styles.wrap}>
-              {shared.map((s) => (
-                <Badge key={s} label={s} tone="success" />
+              {(creator.interests?.length ? creator.interests : shared).map((item) => (
+                <Badge
+                  key={item}
+                  label={item}
+                  tone={shared.includes(item) ? 'success' : 'neutral'}
+                />
               ))}
             </View>
           </View>
         ) : null}
+
+        {creator.prompts?.length ? (
+          <View style={{ gap: 8, paddingTop: 4 }}>
+            <Text style={[typography.micro, { color: theme.textMuted }]}>A LITTLE ABOUT THEIR VIBE</Text>
+            {creator.prompts.map((pr) => (
+              <View
+                key={pr.question}
+                style={[styles.promptBox, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}
+              >
+                <Text style={[typography.micro, { color: theme.textMuted }]}>{pr.question}</Text>
+                <Text style={[typography.bodyMedium, { color: theme.text }]}>{pr.answer}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+
+      {/* 2. DATE PLAN DETAILS SECOND */}
+      <Card style={{ gap: spacing.sm }}>
+        <Text style={[typography.micro, { color: theme.coral }]}>THE DATE PLAN</Text>
+        {plan.coverImageUrl && plan.coverImageUrl !== plan.creatorAvatarUrl ? (
+          <Image
+            source={resolveImageSource(plan.coverImageUrl)}
+            style={styles.planBannerImg}
+            resizeMode="cover"
+          />
+        ) : null}
+        <View style={styles.wrap}>
+          <Badge label={`${plan.categoryName} · 1-to-1`} tone="accent" />
+          <Badge
+            label={plan.status === 'cancelled' ? 'Cancelled' : plan.status === 'filled' ? 'Confirmed' : '1 spot open'}
+            tone={plan.status === 'cancelled' ? 'error' : plan.status === 'filled' ? 'success' : 'neutral'}
+          />
+          {vibeDef ? <Badge label={`${vibeDef.emoji} ${vibeDef.label}`} tone="neutral" /> : null}
+        </View>
+
+        <Text style={[typography.h1, { color: theme.text }]}>{plan.title}</Text>
+
+        {plan.description ? (
+          <Text style={[typography.body, { color: theme.textSecondary, lineHeight: 22 }]}>
+            {plan.description}
+          </Text>
+        ) : null}
+
+        <View style={{ gap: spacing.sm, paddingTop: 4 }}>
+          <InfoRow icon="calendar-outline" text={format(new Date(plan.startsAt), 'EEEE, d MMM · h:mm a')} />
+          <InfoRow
+            icon="location-outline"
+            text={`${plan.area}, ${plan.city}${compat.distanceKm != null ? ` · ${compat.distanceKm} km away` : ''}`}
+          />
+          <InfoRow icon="wallet-outline" text={`${plan.budgetLabel} per person`} />
+        </View>
       </Card>
 
       {/* Two-Sided Confirmation / Chat Callout */}
@@ -731,6 +776,8 @@ const styles = StyleSheet.create({
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chemistryBox: { gap: 6, padding: spacing.md, borderRadius: radius.md, marginTop: 4 },
+  promptBox: { gap: 3, padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
+  planBannerImg: { width: '100%', height: 170, borderRadius: radius.lg },
   statusCard: { gap: spacing.sm, borderWidth: 1 },
   reqRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: spacing.sm, borderTopWidth: 1 },
   backdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },

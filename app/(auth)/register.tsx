@@ -31,6 +31,12 @@ import { emailSchema, passwordSchema, phoneSchema } from '../../src/lib/validati
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
 import { useTheme } from '../../src/store/themeStore';
 import { OutsyBrandLockup } from '../../src/components/BrandMark';
+import {
+  buildE164Phone,
+  getDefaultCountry,
+  PhoneInputField,
+  type CountryOption,
+} from '../../src/components/PhoneInputField';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
 const WELCOME_HERO = require('../../assets/welcome-hero.jpg');
@@ -44,6 +50,7 @@ export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [country, setCountry] = useState<CountryOption>(() => getDefaultCountry());
   const [phone, setPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,8 +90,8 @@ export default function RegisterScreen() {
     setSuccessMsg(null);
 
     if (method === 'phone') {
-      const normalizedPhone = phone.replace(/[\s\-()]/g, '');
-      const pRes = phoneSchema.safeParse(normalizedPhone);
+      const fullPhone = buildE164Phone(country.dialCode, phone);
+      const pRes = phoneSchema.safeParse(fullPhone);
       if (!pRes.success) {
         setError(pRes.error.issues[0].message);
         return;
@@ -263,13 +270,13 @@ export default function RegisterScreen() {
                     </>
                   ) : (
                     <>
-                      <Input
+                      <PhoneInputField
                         label="Phone number"
-                        placeholder="+91 98765 43210"
-                        keyboardType="phone-pad"
-                        leftIcon="call-outline"
+                        country={country}
+                        onSelectCountry={setCountry}
                         value={phone}
                         onChangeText={setPhone}
+                        hint="We'll text you a 6-digit verification code."
                       />
                       {providersQuery.data && !phoneEnabled ? (
                         <View style={[styles.banner, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>

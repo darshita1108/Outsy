@@ -33,6 +33,12 @@ import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, phoneSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
 import { OutsyBrandLockup } from '../../src/components/BrandMark';
+import {
+  buildE164Phone,
+  getDefaultCountry,
+  PhoneInputField,
+  type CountryOption,
+} from '../../src/components/PhoneInputField';
 import { useTheme } from '../../src/store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../../src/theme/tokens';
 
@@ -59,6 +65,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [country, setCountry] = useState<CountryOption>(() => getDefaultCountry());
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -125,8 +132,8 @@ export default function LoginScreen() {
   const handlePhoneLogin = async () => {
     setError(null);
     setSuccessMsg(null);
-    const normalizedPhone = phone.replace(/[\s\-()]/g, '');
-    const parsed = phoneSchema.safeParse(normalizedPhone);
+    const fullPhone = buildE164Phone(country.dialCode, phone);
+    const parsed = phoneSchema.safeParse(fullPhone);
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;
@@ -291,13 +298,13 @@ export default function LoginScreen() {
               </Text>
             </View>
           ) : null}
-          <Input
+          <PhoneInputField
             label="Phone number"
-            placeholder="+919876543210"
-            keyboardType="phone-pad"
-            leftIcon="call-outline"
+            country={country}
+            onSelectCountry={setCountry}
             value={phone}
             onChangeText={setPhone}
+            hint="We'll text you a 6-digit verification code."
           />
           {error ? (
             <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>

@@ -83,7 +83,8 @@ export default function RegisterScreen() {
     setSuccessMsg(null);
 
     if (method === 'phone') {
-      const pRes = phoneSchema.safeParse(phone);
+      const normalizedPhone = phone.replace(/[\s\-()]/g, '');
+      const pRes = phoneSchema.safeParse(normalizedPhone);
       if (!pRes.success) {
         setError(pRes.error.issues[0].message);
         return;
@@ -298,7 +299,6 @@ export default function RegisterScreen() {
                     title={method === 'phone' ? 'Send Verification Code' : 'Get Started'}
                     onPress={handleRegister}
                     loading={loading}
-                    disabled={method === 'phone' && Boolean(providersQuery.data) && !phoneEnabled}
                     size="lg"
                   />
                 </View>

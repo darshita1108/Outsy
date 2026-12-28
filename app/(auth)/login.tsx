@@ -125,7 +125,8 @@ export default function LoginScreen() {
   const handlePhoneLogin = async () => {
     setError(null);
     setSuccessMsg(null);
-    const parsed = phoneSchema.safeParse(phone);
+    const normalizedPhone = phone.replace(/[\s\-()]/g, '');
+    const parsed = phoneSchema.safeParse(normalizedPhone);
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
       return;

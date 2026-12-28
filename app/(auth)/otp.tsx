@@ -1,5 +1,5 @@
 import { themedStyles } from '../../src/theme/themedStyles';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Input, Screen } from '../../src/components/ui';
@@ -15,6 +15,13 @@ export default function OtpScreen() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(30);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   const handleVerify = async () => {
     setError(null);
@@ -39,11 +46,12 @@ export default function OtpScreen() {
   };
 
   const handleResend = async () => {
-    if (!phone) return;
+    if (!phone || cooldown > 0) return;
     setError(null);
     setInfo(null);
     try {
       await sendPhoneOtp(phone);
+      setCooldown(30);
       setInfo('A new verification code was sent.');
     } catch (e) {
       setError(normalizeError(e));
@@ -68,7 +76,13 @@ export default function OtpScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {info ? <Text style={styles.info}>{info}</Text> : null}
         <Button title="Verify & Continue" onPress={handleVerify} loading={loading} size="lg" />
-        <Button title="Resend code" variant="ghost" onPress={handleResend} />
+        <Button
+          title={cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+          variant="ghost"
+          disabled={cooldown > 0}
+          onPress={handleResend}
+        />
+        <Button title="Change phone number" variant="ghost" onPress={() => router.back()} />
       </View>
     </Screen>
   );

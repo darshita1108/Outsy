@@ -82,6 +82,9 @@ export function normalizeError(err: unknown): string {
 
   const lower = raw.toLowerCase();
 
+  if (lower.includes('sms provider') || lower.includes('unable to get sms provider')) {
+    return 'SMS delivery is not configured on this server yet. Connect Twilio/MSG91 in Supabase Auth → Providers → Phone, or use Google / Email sign-in.';
+  }
   if (lower.includes('unsupported provider') || lower.includes('provider is not enabled')) {
     if (lower.includes('phone')) {
       return 'Phone SMS login is not enabled on this Supabase project yet. Please use Email Sign-In instead (or enable Twilio/SMS in Supabase Auth → Providers).';

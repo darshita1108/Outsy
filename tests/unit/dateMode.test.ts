@@ -5,10 +5,12 @@ import test from 'node:test';
 import {
   areIntentionsMutuallyCompatible,
   attractionIncludesGender,
+  buildDateCardGallery,
   canAccessDateConversation,
   clampPlanRangeWithinSaved,
   computeDateChemistry,
   evaluateDateCompatibility,
+  getPersonPhotosForPlan,
   isMaterialDatePlanChange,
   KIND_CLOSURE_MESSAGES,
   makeBlockPairKey,
@@ -349,4 +351,21 @@ test('Front-face photo quality checker and Kind Closure presets validate cleanly
   assert.equal(badFmt.ok, false);
 
   assert.equal(KIND_CLOSURE_MESSAGES.length >= 4, true);
+});
+
+test('Multi-photo Date gallery puts all person photos first, deduplicated, then activity photos', () => {
+  const plan = makePlan({
+    creatorAvatarUrl: 'photo-1',
+    creatorPhotos: ['photo-1', 'photo-2', 'photo-3'],
+    coverImageUrl: 'activity-1',
+    galleryUrls: ['activity-1', 'activity-2', 'photo-2'],
+  });
+  assert.deepEqual(getPersonPhotosForPlan(plan), ['photo-1', 'photo-2', 'photo-3']);
+  assert.deepEqual(buildDateCardGallery(plan), [
+    'photo-1',
+    'photo-2',
+    'photo-3',
+    'activity-1',
+    'activity-2',
+  ]);
 });

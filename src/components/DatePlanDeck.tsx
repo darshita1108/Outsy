@@ -21,10 +21,12 @@ import * as Haptics from 'expo-haptics';
 import { format } from 'date-fns';
 import { Button, Card } from './ui';
 import {
+  buildDateCardGallery,
   DATE_VIBE_OPTIONS,
   DATING_INTENTION_LABELS,
   type DatePlanRecord,
 } from '../lib/dateCompatibility';
+import { DEMO_DATE_USERS } from '../data/dateDemoData';
 import { resolveImageSource } from '../lib/imageSource';
 import { useTheme } from '../store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../theme/tokens';
@@ -79,11 +81,7 @@ const DateCardFace = memo(function DateCardFace({
 }) {
   const { plan, distanceKm, chemistry } = entry;
   const vibe = plan.vibe ? DATE_VIBE_OPTIONS.find((v) => v.key === plan.vibe) : null;
-  const activityPhotos = plan.galleryUrls.length > 0 ? plan.galleryUrls : [plan.coverImageUrl];
-  // Main photo shows the other person's profile picture first, followed by activity/venue photos
-  const gallery = plan.creatorAvatarUrl
-    ? [plan.creatorAvatarUrl, ...activityPhotos.filter((u) => u !== plan.creatorAvatarUrl)]
-    : activityPhotos;
+  const gallery = buildDateCardGallery(plan, DEMO_DATE_USERS[plan.creatorId]?.photos);
   const activeIdx = isTop ? Math.min(photoIdx, Math.max(0, gallery.length - 1)) : 0;
 
   return (
@@ -167,7 +165,9 @@ const DateCardFace = memo(function DateCardFace({
               ) : null}
             </View>
             <Text style={styles.portraitSub} numberOfLines={1}>
-              {gallery.length > 1 ? 'Tap photo for activity · ' : ''}{plan.budgetLabel}
+              {gallery.length > 1
+                ? `Photo ${activeIdx + 1}/${gallery.length} · Tap photo · ${plan.budgetLabel}`
+                : plan.budgetLabel}
             </Text>
           </View>
         </View>
@@ -442,13 +442,8 @@ export function DatePlanDeck({
     [translateX]
   );
 
-  const getGalleryLen = (cur: DatePlanRecord | undefined) => {
-    if (!cur) return 1;
-    const act = cur.galleryUrls.length > 0 ? cur.galleryUrls : [cur.coverImageUrl];
-    return cur.creatorAvatarUrl
-      ? [cur.creatorAvatarUrl, ...act.filter((u) => u !== cur.creatorAvatarUrl)].length
-      : act.length;
-  };
+  const getGalleryLen = (cur: DatePlanRecord | undefined) =>
+    cur ? buildDateCardGallery(cur, DEMO_DATE_USERS[cur.creatorId]?.photos).length : 1;
   const handlePrevPhoto = () => {
     const len = getGalleryLen(currentRef.current?.plan);
     if (len > 1) setPhotoIdx((i) => (i > 0 ? i - 1 : len - 1));

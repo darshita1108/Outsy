@@ -198,6 +198,7 @@ export default function CreateDatePlanScreen() {
         creatorName: me.displayName,
         creatorAge: me.age,
         creatorAvatarUrl: me.avatarUrl ?? null,
+        creatorPhotos: me.photos,
         creatorVerified: me.verified,
         creatorInterests: me.interests,
         categorySlug,

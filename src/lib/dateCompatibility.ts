@@ -201,6 +201,36 @@ export const DATE_BUDGET_OPTIONS = [
 
 export const DATE_DISTANCE_OPTIONS = [5, 10, 25, 50, 100] as const;
 
+/**
+ * Returns deduplicated person profile photos for a Date plan (all uploaded photos).
+ */
+export function getPersonPhotosForPlan(
+  plan: Pick<DatePlanRecord, 'creatorAvatarUrl' | 'creatorPhotos'>,
+  creatorPhotosFallback?: string[]
+): string[] {
+  const candidates = [
+    ...(plan.creatorPhotos ?? []),
+    ...(creatorPhotosFallback ?? []),
+    ...(plan.creatorAvatarUrl ? [plan.creatorAvatarUrl] : []),
+  ].filter((u): u is string => Boolean(u && u.trim()));
+  return Array.from(new Set(candidates));
+}
+
+/**
+ * Builds the Date card photo carousel:
+ * ALL of the person's uploaded photos first, followed by activity/venue photos.
+ */
+export function buildDateCardGallery(
+  plan: Pick<DatePlanRecord, 'creatorAvatarUrl' | 'creatorPhotos' | 'galleryUrls' | 'coverImageUrl'>,
+  creatorPhotosFallback?: string[]
+): string[] {
+  const personPhotos = getPersonPhotosForPlan(plan, creatorPhotosFallback);
+  const activityPhotos = (plan.galleryUrls.length > 0 ? plan.galleryUrls : [plan.coverImageUrl]).filter(
+    (u): u is string => Boolean(u && u.trim())
+  );
+  return Array.from(new Set([...personPhotos, ...activityPhotos]));
+}
+
 export const DATE_PROMPTS = [
   'My ideal first date is...',
   'A perfect weekend for me looks like...',
@@ -251,6 +281,7 @@ export interface DatePlanRecord {
   creatorName: string;
   creatorAge: number | null;
   creatorAvatarUrl: string | null;
+  creatorPhotos?: string[];
   creatorVerified: boolean;
   creatorInterests: string[];
   categorySlug: string;

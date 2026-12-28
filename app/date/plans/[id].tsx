@@ -29,6 +29,7 @@ import {
   DATE_VIBE_OPTIONS,
   DATING_INTENTION_LABELS,
   evaluateDateCompatibility,
+  getPersonPhotosForPlan,
   makeBlockPairKey,
   type DateCheckInOutcome,
   type DatePrivateFeedback,
@@ -71,6 +72,7 @@ export default function DatePlanDetailScreen() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportNote, setReportNote] = useState('');
+  const [heroIdx, setHeroIdx] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
   const flash = (msg: string) => {
@@ -195,15 +197,47 @@ export default function DatePlanDetailScreen() {
     }
   };
 
+  const personPhotos = getPersonPhotosForPlan(plan, creator.photos);
+  const heroPhotos = personPhotos.length > 0 ? personPhotos : [plan.coverImageUrl];
+  const activeHeroUri = heroPhotos[Math.min(heroIdx, heroPhotos.length - 1)] ?? plan.coverImageUrl;
+
   return (
     <Screen scroll maxWidth={680} contentContainerStyle={styles.container}>
-      {/* 1. PERSON-FIRST HERO: Main portrait photo of the person + Floating Header */}
+      {/* 1. PERSON-FIRST HERO: Main portrait photo(s) of the person + Floating Header */}
       <View style={styles.heroWrap}>
         <Image
-          source={resolveImageSource(plan.creatorAvatarUrl ?? plan.coverImageUrl)}
+          source={resolveImageSource(activeHeroUri)}
+          fadeDuration={0}
           style={styles.heroImg}
           resizeMode="cover"
         />
+        {heroPhotos.length > 1 ? (
+          <>
+            <View style={styles.heroIndicators} pointerEvents="none">
+              {heroPhotos.map((_, idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.heroIndicatorBar,
+                    { backgroundColor: idx === heroIdx ? '#FAF6F1' : 'rgba(250,246,241,0.4)' },
+                  ]}
+                />
+              ))}
+            </View>
+            <View style={styles.heroTapRow} pointerEvents="box-none">
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={() => setHeroIdx((i) => (i > 0 ? i - 1 : heroPhotos.length - 1))}
+                accessibilityLabel="Previous person photo"
+              />
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={() => setHeroIdx((i) => (i + 1) % heroPhotos.length)}
+                accessibilityLabel="Next person photo"
+              />
+            </View>
+          </>
+        ) : null}
         <View style={styles.heroTopBar}>
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/(date)/discover'))}
@@ -749,6 +783,25 @@ const styles = StyleSheet.create({
   container: { gap: spacing.md, paddingBottom: 72 },
   heroWrap: { position: 'relative', borderRadius: radius.xl, overflow: 'hidden' },
   heroImg: { width: '100%', height: 290 },
+  heroIndicators: {
+    position: 'absolute',
+    top: 8,
+    left: 14,
+    right: 14,
+    flexDirection: 'row',
+    gap: 4,
+    zIndex: 3,
+  },
+  heroIndicatorBar: { flex: 1, height: 3, borderRadius: 2 },
+  heroTapRow: {
+    position: 'absolute',
+    top: 56,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    zIndex: 2,
+  },
   heroTopBar: {
     position: 'absolute',
     top: 14,

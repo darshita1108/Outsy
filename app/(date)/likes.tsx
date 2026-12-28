@@ -130,7 +130,11 @@ export default function DateInterestedScreen() {
         ) : (
           savedPlans.map((plan) => (
             <Card key={plan.id} style={styles.planCard}>
-              <Image source={resolveImageSource(plan.coverImageUrl)} style={styles.thumb} resizeMode="cover" />
+              <Image
+                source={resolveImageSource(plan.creatorAvatarUrl ?? plan.coverImageUrl)}
+                style={styles.thumb}
+                resizeMode="cover"
+              />
               <View style={{ flex: 1, gap: 4 }}>
                 <Badge label={plan.categoryName} tone="accent" />
                 <Text style={[typography.h3, { color: theme.text }]} numberOfLines={1}>

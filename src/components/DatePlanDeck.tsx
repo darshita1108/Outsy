@@ -19,7 +19,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { format } from 'date-fns';
-import { Avatar, Button, Card } from './ui';
+import { Button, Card } from './ui';
 import {
   DATE_VIBE_OPTIONS,
   DATING_INTENTION_LABELS,
@@ -79,11 +79,11 @@ const DateCardFace = memo(function DateCardFace({
 }) {
   const { plan, distanceKm, chemistry } = entry;
   const vibe = plan.vibe ? DATE_VIBE_OPTIONS.find((v) => v.key === plan.vibe) : null;
-  const baseGallery = plan.galleryUrls.length > 0 ? plan.galleryUrls : [plan.coverImageUrl];
-  const gallery =
-    plan.creatorAvatarUrl && !baseGallery.includes(plan.creatorAvatarUrl)
-      ? [...baseGallery, plan.creatorAvatarUrl]
-      : baseGallery;
+  const activityPhotos = plan.galleryUrls.length > 0 ? plan.galleryUrls : [plan.coverImageUrl];
+  // Main photo shows the other person's profile picture first, followed by activity/venue photos
+  const gallery = plan.creatorAvatarUrl
+    ? [plan.creatorAvatarUrl, ...activityPhotos.filter((u) => u !== plan.creatorAvatarUrl)]
+    : activityPhotos;
   const activeIdx = isTop ? Math.min(photoIdx, Math.max(0, gallery.length - 1)) : 0;
 
   return (
@@ -145,11 +145,16 @@ const DateCardFace = memo(function DateCardFace({
           </>
         ) : null}
 
-        {/* Prominent Host Portrait + Identity Overlay on the photo so you always see the person clearly */}
+        {/* Person identity + compact activity preview thumbnail over bottom scrim */}
         <View style={styles.photoBottomScrim} pointerEvents="none" />
         <View style={styles.hostPortraitOverlay} pointerEvents="none">
-          <View style={styles.portraitFrame}>
-            <Avatar uri={plan.creatorAvatarUrl} name={plan.creatorName} size={56} />
+          <View style={styles.activityThumbFrame}>
+            <Image
+              source={resolveImageSource(plan.coverImageUrl)}
+              fadeDuration={0}
+              style={styles.activityThumbImg}
+              resizeMode="cover"
+            />
           </View>
           <View style={{ flex: 1, gap: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -162,7 +167,7 @@ const DateCardFace = memo(function DateCardFace({
               ) : null}
             </View>
             <Text style={styles.portraitSub} numberOfLines={1}>
-              {gallery.length > 1 ? 'Tap photo to see more · ' : ''}{plan.budgetLabel}
+              {gallery.length > 1 ? 'Tap photo for activity · ' : ''}{plan.budgetLabel}
             </Text>
           </View>
         </View>
@@ -446,16 +451,19 @@ export function DatePlanDeck({
     [translateX]
   );
 
+  const getGalleryLen = (cur: DatePlanRecord | undefined) => {
+    if (!cur) return 1;
+    const act = cur.galleryUrls.length > 0 ? cur.galleryUrls : [cur.coverImageUrl];
+    return cur.creatorAvatarUrl
+      ? [cur.creatorAvatarUrl, ...act.filter((u) => u !== cur.creatorAvatarUrl)].length
+      : act.length;
+  };
   const handlePrevPhoto = () => {
-    const cur = currentRef.current?.plan;
-    const base = cur?.galleryUrls.length ? cur.galleryUrls : cur ? [cur.coverImageUrl] : [];
-    const len = cur?.creatorAvatarUrl && !base.includes(cur.creatorAvatarUrl) ? base.length + 1 : base.length;
+    const len = getGalleryLen(currentRef.current?.plan);
     if (len > 1) setPhotoIdx((i) => (i > 0 ? i - 1 : len - 1));
   };
   const handleNextPhoto = () => {
-    const cur = currentRef.current?.plan;
-    const base = cur?.galleryUrls.length ? cur.galleryUrls : cur ? [cur.coverImageUrl] : [];
-    const len = cur?.creatorAvatarUrl && !base.includes(cur.creatorAvatarUrl) ? base.length + 1 : base.length;
+    const len = getGalleryLen(currentRef.current?.plan);
     if (len > 1) setPhotoIdx((i) => (i + 1) % len);
   };
   const handleUndo = () => {
@@ -631,16 +639,21 @@ const styles = StyleSheet.create({
     gap: 11,
     zIndex: 4,
   },
-  portraitFrame: {
-    padding: 2.5,
-    borderRadius: 32,
-    backgroundColor: '#FAF6F1',
+  activityThumbFrame: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#FAF6F1',
+    backgroundColor: '#2B1D20',
     shadowColor: '#000',
     shadowOpacity: 0.28,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
+  activityThumbImg: { width: '100%', height: '100%' },
   portraitName: { fontFamily: fontFamilies.serifBold, fontSize: 18, color: '#FAF6F1', letterSpacing: -0.2 },
   portraitSub: { fontFamily: fontFamilies.bodyMed, fontSize: 12, color: 'rgba(238, 219, 215, 0.9)' },
   indicatorRow: { position: 'absolute', top: 10, left: 16, right: 16, flexDirection: 'row', gap: 5, zIndex: 3 },

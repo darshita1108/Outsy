@@ -75,7 +75,7 @@ export default function WelcomeScreen() {
               Never skip a plan{'\n'}for lack of company.
             </Text>
             <Text style={styles.desktopTagline}>
-              Join rooftop dinners, concerts, coffee dates{'\n'}&amp; weekend escapes around you.
+              Find people who are actually down.{'\n'}Pick a plan, show up, and make it happen.
             </Text>
           </View>
         </View>
@@ -139,14 +139,13 @@ export default function WelcomeScreen() {
         resizeMode="cover"
       />
       <View style={styles.mobileScrim} pointerEvents="none" />
-      <View style={styles.mobileBottomScrim} pointerEvents="none" />
 
       <SafeAreaView style={styles.mobileSafe}>
         <View style={styles.mobileHeader}>
           <OutsyBrandLockup size="lg" lightText />
           <View style={styles.eyebrowPill}>
             <Ionicons name="sparkles" size={11} color="#EEDBD7" />
-            <Text style={styles.eyebrowPillText}>REAL PLANS · REAL PEOPLE</Text>
+            <Text style={styles.eyebrowPillText}>DISCOVER PLANS · MEET PEOPLE</Text>
           </View>
         </View>
 
@@ -156,22 +155,8 @@ export default function WelcomeScreen() {
               Never skip a plan{'\n'}for lack of company.
             </Text>
             <Text style={styles.heroSubcopy}>
-              Join rooftop dinners, live gigs, coffee dates &amp; weekend escapes around you — no group chat required.
+              Find people who are actually down. Pick a plan, show up, and make it happen.
             </Text>
-            <View style={styles.useCaseRow}>
-              <View style={styles.useCasePill}>
-                <Ionicons name="wine-outline" size={13} color="#FAF6F1" />
-                <Text style={styles.useCaseText}>Dinners &amp; Cafes</Text>
-              </View>
-              <View style={styles.useCasePill}>
-                <Ionicons name="musical-notes-outline" size={13} color="#FAF6F1" />
-                <Text style={styles.useCaseText}>Gigs &amp; Movies</Text>
-              </View>
-              <View style={styles.useCasePill}>
-                <Ionicons name="heart-outline" size={13} color="#EEDBD7" />
-                <Text style={styles.useCaseText}>1-to-1 Dates</Text>
-              </View>
-            </View>
           </View>
 
           <Pressable
@@ -204,19 +189,11 @@ const styles = StyleSheet.create({
   mobileRoot: { flex: 1, backgroundColor: '#242120', position: 'relative' },
   mobileScrim: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     top: 0,
-    height: 220,
-    backgroundColor: 'rgba(18, 14, 18, 0.42)',
-  },
-  mobileBottomScrim: {
-    position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 410,
-    backgroundColor: 'rgba(18, 14, 18, 0.72)',
+    backgroundColor: 'rgba(18, 14, 18, 0.32)',
   },
   mobileSafe: {
     flex: 1,
@@ -258,11 +235,14 @@ const styles = StyleSheet.create({
   },
   heroHeadline: {
     fontFamily: fontFamilies.serifBold,
-    fontSize: 33,
-    lineHeight: 38,
+    fontSize: 34,
+    lineHeight: 40,
     letterSpacing: -0.9,
     color: '#FAF6F1',
     textAlign: 'left',
+    textShadowColor: 'rgba(0, 0, 0, 0.55)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 10,
   },
   heroSubcopy: {
     fontFamily: fontFamilies.body,

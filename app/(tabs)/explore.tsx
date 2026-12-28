@@ -625,19 +625,6 @@ export default function DiscoverScreen() {
           </Pressable>
         </View>
 
-        {/* Subtle Development Preview indicator (clearly separated from live data) */}
-        {demoEnabled ? (
-          <View style={[styles.previewPill, { backgroundColor: theme.surfaceMuted }]}>
-            <Ionicons name="sparkles-outline" size={13} color={theme.textSecondary} />
-            <Text style={[typography.micro, { color: theme.textSecondary, flex: 1 }]}>
-              Preview data · Toggle off in Profile for live Supabase plans
-            </Text>
-            <Pressable onPress={toggleDemo} hitSlop={8}>
-              <Text style={[typography.micro, { color: theme.coral }]}>Use Live</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
         {/* 3 Discovery Category Tabs: For You · Nearby · Upcoming */}
         <View style={styles.feedTabsRow} accessibilityRole="tablist">
           {FEED_TABS.map((t) => {

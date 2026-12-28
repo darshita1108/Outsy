@@ -203,21 +203,11 @@ export default function SettingsScreen() {
         />
       </Card>
 
-      {/* Dev Preview Toggle */}
-      <Card style={{ gap: spacing.sm }}>
-        <ToggleRow
-          label="Development preview data"
-          desc={demoEnabled ? 'Showing isolated sample plans & people' : 'Connected to live Supabase records'}
-          value={demoEnabled}
-          onChange={toggleDemo}
-        />
-      </Card>
-
       {/* Account & About */}
       <Card style={{ gap: spacing.sm }}>
         <Text style={[typography.h3, { color: theme.text }]}>Account &amp; About</Text>
         <Text style={[typography.caption, { color: theme.textMuted }]}>
-          {user?.email ? `Signed in as ${user.email}` : 'Preview session (local storage)'}
+          {user?.email ? `Signed in as ${user.email}` : 'Not signed in'}
         </Text>
         <Text style={[typography.micro, { color: theme.textMuted }]}>OUTSY · v1.0.0</Text>
         {user?.email ? (

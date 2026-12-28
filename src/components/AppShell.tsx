@@ -419,39 +419,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
 
             <Pressable
-              onPress={toggleDemo}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: demoEnabled }}
-              accessibilityLabel="Toggle demo preview data"
-              style={({ hovered }: { pressed: boolean; hovered?: boolean }) => [
-                styles.navRow,
-                {
-                  backgroundColor: demoEnabled
-                    ? theme.accentSoft
-                    : hovered
-                    ? theme.surfaceMuted
-                    : 'transparent',
-                  minHeight: 38,
-                },
-                { cursor: 'pointer' } as ViewStyle,
-              ]}
-            >
-              <Ionicons
-                name={demoEnabled ? 'eye' : 'eye-outline'}
-                size={18}
-                color={demoEnabled ? theme.primary : theme.textMuted}
-              />
-              <Text
-                style={[
-                  typography.captionStrong,
-                  { color: demoEnabled ? theme.primary : theme.textMuted, flex: 1 },
-                ]}
-              >
-                {demoEnabled ? 'Demo preview: ON' : 'Demo preview: OFF'}
-              </Text>
-            </Pressable>
-
-            <Pressable
               onPress={toggleDark}
               accessibilityRole="switch"
               accessibilityState={{ checked: theme.mode === 'dark' }}

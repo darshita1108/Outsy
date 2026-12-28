@@ -121,15 +121,6 @@ export default function WelcomeScreen() {
               >
                 <Text style={styles.secondaryBtnLightText}>Log In</Text>
               </Pressable>
-
-              <Pressable
-                onPress={handleMockEnter}
-                accessibilityRole="button"
-                accessibilityLabel="Mock Login for testing"
-                style={{ alignSelf: 'center', paddingVertical: 6 }}
-              >
-                <Text style={styles.mockLinkText}>Mock Login · Skip Auth (Testing)</Text>
-              </Pressable>
             </View>
           </View>
         </View>
@@ -174,15 +165,6 @@ export default function WelcomeScreen() {
             style={({ pressed }) => [styles.loginLinkBtn, { opacity: pressed ? 0.72 : 1 }]}
           >
             <Text style={styles.loginLinkText}>Log In</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={handleMockEnter}
-            accessibilityRole="button"
-            accessibilityLabel="Mock Login for testing"
-            style={{ paddingVertical: 4 }}
-          >
-            <Text style={styles.mockMobileText}>Mock Login (Skip Auth for Testing)</Text>
           </Pressable>
         </View>
       </SafeAreaView>

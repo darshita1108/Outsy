@@ -85,7 +85,7 @@ export default function LoginScreen() {
       return;
     }
     if (!isSupabaseConfigured) {
-      setError('Backend credentials are not configured in .env yet. Use Mock Login above to test the full flow.');
+      setError('Service configuration missing. Please check your connection and try again.');
       return;
     }
     setLoading(true);
@@ -162,17 +162,6 @@ export default function LoginScreen() {
     }
   };
 
-  const handleMockLogin = (destination: 'onboarding' | 'discover') => {
-    setDemoEnabled(true);
-    setPreviewGuestActive(true);
-    updateProfileLocal({ fullName: 'Demo Explorer' });
-    if (destination === 'discover') {
-      router.replace('/(tabs)/explore');
-    } else {
-      router.replace(onboardingCompleted ? '/(tabs)/explore' : '/onboarding');
-    }
-  };
-
   const formCard = (
     <Card style={[styles.authCard, { backgroundColor: theme.glass, borderColor: theme.glassBorder }, isWide && { flex: 1, maxWidth: 440 }]}>
       <View style={{ gap: 4 }}>
@@ -180,44 +169,6 @@ export default function LoginScreen() {
         <Text style={[typography.body, { color: theme.textMuted }]}>
           Sign in to pick up where you left off.
         </Text>
-      </View>
-
-      {/* Prominent Testing Shortcut */}
-      <View
-        style={[
-          styles.mockLoginBox,
-          {
-            backgroundColor: theme.sage,
-            borderColor: theme.mode === 'dark' ? 'rgba(136, 196, 158, 0.3)' : '#C2D4BC',
-          },
-        ]}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="flask-outline" size={14} color={theme.success} />
-          <Text style={[typography.micro, { color: theme.success, letterSpacing: 0.6 }]}>
-            TESTING SHORTCUT · MOCK LOGIN
-          </Text>
-        </View>
-        <Button
-          title={onboardingCompleted ? 'Mock Login → Open Discover' : 'Mock Login → Start Flow'}
-          icon="log-in-outline"
-          size="lg"
-          textColor="#FAF6F1"
-          style={{ backgroundColor: '#2E6A47' }}
-          onPress={() => handleMockLogin('onboarding')}
-        />
-        {!onboardingCompleted ? (
-          <Pressable
-            onPress={() => handleMockLogin('discover')}
-            accessibilityRole="button"
-            accessibilityLabel="Skip onboarding and jump to Discover"
-            style={{ alignSelf: 'center', paddingVertical: 2 }}
-          >
-            <Text style={[typography.captionStrong, { color: theme.text, textDecorationLine: 'underline' }]}>
-              Or jump straight to Discover
-            </Text>
-          </Pressable>
-        ) : null}
       </View>
 
       <Button

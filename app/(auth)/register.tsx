@@ -181,17 +181,6 @@ export default function RegisterScreen() {
                   ) : null}
 
                   <Button title="Get Started" onPress={handleRegister} loading={loading} size="lg" />
-                  <Button
-                    title="Mock Sign Up · Skip Auth (Testing)"
-                    variant="secondary"
-                    icon="flask-outline"
-                    onPress={() => {
-                      setDemoEnabled(true);
-                      setPreviewGuestActive(true);
-                      updateProfileLocal({ fullName: fullName.trim() || 'Demo Explorer' });
-                      router.replace('/onboarding');
-                    }}
-                  />
                 </View>
 
                 <View style={styles.footerRow}>

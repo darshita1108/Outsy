@@ -16,7 +16,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.outsy.app",
+      "buildNumber": "1",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSLocationWhenInUseUsageDescription": "OUTSY uses your approximate location to help you discover nearby outings and venues. Your exact home location is never shared.",
         "NSPhotoLibraryUsageDescription": "OUTSY needs photo library access to upload your profile picture, outing photos, chat images, and expense receipts.",
         "NSCameraUsageDescription": "OUTSY uses the camera to capture receipts, outing photos, and optional identity verification selfies.",
@@ -27,6 +29,7 @@
     },
     "android": {
       "package": "com.outsy.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FAF6F1"

@@ -5,7 +5,8 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getHeadlinePricing, getRegionalConfig } from '../lib/monetizationEngine';
+import { getHeadlinePricing, getRegionalConfig, selectCompliantProvider } from '../lib/monetizationEngine';
+import { getActivePlatform, isProviderLiveConfigured } from '../services/paymentService';
 import { useMonetizationStore } from '../store/monetizationStore';
 import { useTheme } from '../store/themeStore';
 import { fontFamilies, radius, shadows, spacing, typography } from '../theme/tokens';
@@ -17,6 +18,8 @@ export function OutsyPlusHeaderPill() {
   const region = useMonetizationStore((s) => s.region);
   const introOfferUsed = useMonetizationStore((s) => s.introOfferUsed);
   const tier = useMonetizationStore((s) => s.getEffectiveTier());
+  const liveReady = isProviderLiveConfigured(selectCompliantProvider(getActivePlatform(), region));
+  if (!__DEV__ && !liveReady && tier !== 'outsy_plus') return null;
 
   const headline = getHeadlinePricing(region, introOfferUsed);
   const isDark = theme.mode === 'dark';
@@ -68,6 +71,8 @@ export function OutsyPlusPromoCard() {
   const region = useMonetizationStore((s) => s.region);
   const introOfferUsed = useMonetizationStore((s) => s.introOfferUsed);
   const tier = useMonetizationStore((s) => s.getEffectiveTier());
+  const liveReady = isProviderLiveConfigured(selectCompliantProvider(getActivePlatform(), region));
+  if (!__DEV__ && !liveReady && tier !== 'outsy_plus') return null;
 
   const cfg = getRegionalConfig(region);
   const headline = getHeadlinePricing(region, introOfferUsed);

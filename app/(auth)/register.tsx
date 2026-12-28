@@ -218,18 +218,20 @@ export default function RegisterScreen() {
                   <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
                 </View>
 
-                <SegmentedControl<'email' | 'phone'>
-                  value={method}
-                  onChange={(v) => {
-                    setMethod(v);
-                    setError(null);
-                    setSuccessMsg(null);
-                  }}
-                  options={[
-                    { key: 'email', label: 'Email' },
-                    { key: 'phone', label: 'Phone OTP' },
-                  ]}
-                />
+                {__DEV__ || process.env.EXPO_PUBLIC_PHONE_OTP_LIVE === 'true' ? (
+                  <SegmentedControl<'email' | 'phone'>
+                    value={method}
+                    onChange={(v) => {
+                      setMethod(v);
+                      setError(null);
+                      setSuccessMsg(null);
+                    }}
+                    options={[
+                      { key: 'email', label: 'Email' },
+                      { key: 'phone', label: 'Phone OTP' },
+                    ]}
+                  />
+                ) : null}
 
                 <View style={{ gap: spacing.md }}>
                   {method === 'email' ? (
@@ -318,6 +320,20 @@ export default function RegisterScreen() {
                     Log In →
                   </Link>
                 </View>
+
+                <View style={styles.legalRow}>
+                  <Text style={[typography.micro, { color: theme.textMuted, textAlign: 'center' }]}>
+                    By continuing, you agree to our{' '}
+                    <Link href="/terms" style={{ color: theme.text, textDecorationLine: 'underline' }}>
+                      Terms
+                    </Link>
+                    {' '}and{' '}
+                    <Link href="/privacy" style={{ color: theme.text, textDecorationLine: 'underline' }}>
+                      Privacy Policy
+                    </Link>
+                    .
+                  </Text>
+                </View>
               </Card>
             </View>
           </ScrollView>
@@ -376,4 +392,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   footerRow: { flexDirection: 'row', justifyContent: 'center' },
+  legalRow: { alignItems: 'center', paddingTop: 2 },
 });

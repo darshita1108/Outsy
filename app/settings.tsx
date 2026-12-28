@@ -199,6 +199,16 @@ export default function SettingsScreen() {
           icon="help-circle-outline"
           label="Help & support"
           onPress={() => router.push('/help' as never)}
+        />
+        <NavRow
+          icon="document-text-outline"
+          label="Privacy Policy"
+          onPress={() => router.push('/privacy' as never)}
+        />
+        <NavRow
+          icon="reader-outline"
+          label="Terms of Service"
+          onPress={() => router.push('/terms' as never)}
           last
         />
       </Card>

@@ -33,6 +33,7 @@ import {
   type DateDiscoverFilters,
   type DatingIntention,
 } from '../../src/lib/dateCompatibility';
+import { isSupabaseConfigured } from '../../src/lib/supabase';
 import { getActiveDateUserProfile } from '../../src/lib/dateUserHelper';
 import { useAuthStore } from '../../src/store/authStore';
 import { useDateStore } from '../../src/store/dateStore';
@@ -106,7 +107,10 @@ export default function DateDiscoverScreen() {
     );
     const createdList = Object.values(dateStore.createdPlans);
     const seen = new Set(createdList.map((p) => p.id));
-    const allDatePlans = [...createdList, ...DEMO_DATE_PLANS.filter((p) => !seen.has(p.id))];
+    const includePreview = __DEV__ || !isSupabaseConfigured;
+    const allDatePlans = includePreview
+      ? [...createdList, ...DEMO_DATE_PLANS.filter((p) => !seen.has(p.id))]
+      : createdList;
 
     const scored: Array<{
       plan: typeof allDatePlans[number];

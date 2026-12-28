@@ -202,11 +202,18 @@ export default function LoginScreen() {
       </View>
 
       <SegmentedControl
-        options={[
-          { key: 'email', label: 'Email' },
-          { key: 'magic', label: 'Magic link' },
-          { key: 'phone', label: 'Phone' },
-        ]}
+        options={
+          __DEV__ || process.env.EXPO_PUBLIC_PHONE_OTP_LIVE === 'true'
+            ? [
+                { key: 'email', label: 'Email' },
+                { key: 'magic', label: 'Magic link' },
+                { key: 'phone', label: 'Phone' },
+              ]
+            : [
+                { key: 'email', label: 'Email' },
+                { key: 'magic', label: 'Magic link' },
+              ]
+        }
         value={mode}
         onChange={(m) => {
           setMode(m);

@@ -197,6 +197,8 @@ function ThemedStack() {
           <Stack.Screen name="plus/manage" options={{ title: 'Subscription' }} />
           <Stack.Screen name="safety" options={{ title: 'Safety Centre' }} />
           <Stack.Screen name="help" options={{ title: 'Help & Support' }} />
+          <Stack.Screen name="privacy" options={{ title: 'Privacy Policy' }} />
+          <Stack.Screen name="terms" options={{ title: 'Terms of Service' }} />
           <Stack.Screen name="admin/index" options={{ title: 'Admin Console' }} />
         </Stack>
       </AppShell>

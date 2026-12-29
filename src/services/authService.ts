@@ -34,6 +34,9 @@ export interface AuthProviderStatus {
  * when Google OAuth or Phone SMS is disabled in the Supabase dashboard.
  */
 export async function fetchAuthProviderStatus(): Promise<AuthProviderStatus> {
+  if (isCustomBackendConfigured) {
+    return apiFetch<AuthProviderStatus>('/api/auth/providers', { skipAuth: true });
+  }
   assertSupabaseConfigured();
   const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
     headers: { apikey: SUPABASE_ANON_KEY },
@@ -101,6 +104,13 @@ export async function signInWithEmail(email: string, password: string) {
 }
 
 export async function sendEmailMagicLink(email: string) {
+  if (isCustomBackendConfigured) {
+    return apiFetch('/api/auth/magic-link', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email: email.trim() }),
+    });
+  }
   assertSupabaseConfigured();
   const redirectTo = getAuthRedirectUrl();
   const { data, error } = await supabase.auth.signInWithOtp({
@@ -112,6 +122,13 @@ export async function sendEmailMagicLink(email: string) {
 }
 
 export async function sendPhoneOtp(phone: string) {
+  if (isCustomBackendConfigured) {
+    return apiFetch('/api/auth/phone/otp', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ phone: phone.trim() }),
+    });
+  }
   assertSupabaseConfigured();
   const status = await fetchAuthProviderStatus().catch(() => null);
   if (status && !status.phone) {
@@ -127,6 +144,19 @@ export async function sendPhoneOtp(phone: string) {
 }
 
 export async function verifyPhoneOtp(phone: string, token: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{
+      user: { id: string; phone?: string; roles: string[] };
+      accessToken: string;
+      refreshToken: string;
+    }>('/api/auth/phone/verify', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ phone: phone.trim(), token: token.trim() }),
+    });
+    await saveApiTokens(res.accessToken, res.refreshToken);
+    return { user: res.user as any, session: { access_token: res.accessToken, user: res.user } as any };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.auth.verifyOtp({
     phone: phone.trim(),
@@ -192,6 +222,14 @@ export async function signInWithGoogle() {
 }
 
 export async function requestPasswordReset(email: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/auth/forgot-password', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email: email.trim() }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const redirectTo = getAuthRedirectUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
@@ -227,6 +265,33 @@ export async function fetchMyProfileAndRole(userId: string): Promise<{
   profile: Profile | null;
   adminRole: AdminRoleType | null;
 }> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{
+      user: { id?: string; _id?: string; email?: string; roles?: string[] } | null;
+      profile: Record<string, any> | null;
+    }>('/api/auth/me');
+    const p = res.profile;
+    const mapped: Profile | null = p
+      ? ({
+          id: String(p.userId || userId),
+          full_name: p.fullName || 'OUTSY Member',
+          avatar_url: p.avatarUrl ?? null,
+          bio: p.bio ?? '',
+          city: p.city ?? 'Pune',
+          locality: p.locality ?? null,
+          approx_lat: p.approxLat ?? null,
+          approx_lng: p.approxLng ?? null,
+          interests: p.interests ?? [],
+          onboarding_completed: Boolean(p.onboardingCompleted),
+          is_verified: Boolean(p.verified),
+        } as unknown as Profile)
+      : null;
+    const roles = res.user?.roles ?? [];
+    const adminRole = (roles.find((r) =>
+      ['super_admin', 'moderator', 'support_admin'].includes(r)
+    ) ?? null) as AdminRoleType | null;
+    return { profile: mapped, adminRole };
+  }
   assertSupabaseConfigured();
   const [profileRes, roleRes] = await Promise.all([
     supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),

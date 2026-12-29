@@ -39,6 +39,17 @@ export const env = {
   },
   razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '',
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || '',
+  testPhoneOtps: Object.fromEntries(
+    (process.env.TEST_PHONE_OTPS || '+919876543210=123456,+14155550100=123456')
+      .split(',')
+      .map((pair) => pair.trim().split('='))
+      .filter(([p, c]) => p && c)
+  ) as Record<string, string>,
+  twilio: {
+    accountSid: process.env.TWILIO_ACCOUNT_SID?.trim() || '',
+    authToken: process.env.TWILIO_AUTH_TOKEN?.trim() || '',
+    verifySid: process.env.TWILIO_VERIFY_SERVICE_SID?.trim() || '',
+  },
 };
 
 export const isS3Configured = Boolean(

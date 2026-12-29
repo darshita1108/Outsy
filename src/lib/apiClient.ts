@@ -8,6 +8,26 @@ export const isCustomBackendConfigured = Boolean(API_BASE_URL);
 const ACCESS_KEY = 'outsy.api.access_token';
 const REFRESH_KEY = 'outsy.api.refresh_token';
 
+type AuthListener = (signedIn: boolean) => void;
+const authListeners = new Set<AuthListener>();
+
+export function subscribeApiAuth(listener: AuthListener) {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+}
+
+function notifyAuthListeners(signedIn: boolean) {
+  authListeners.forEach((fn) => {
+    try {
+      fn(signedIn);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
 async function getStoredItem(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     return AsyncStorage.getItem(key);
@@ -36,10 +56,12 @@ export async function saveApiTokens(accessToken: string, refreshToken: string) {
     setStoredItem(ACCESS_KEY, accessToken),
     setStoredItem(REFRESH_KEY, refreshToken),
   ]);
+  notifyAuthListeners(true);
 }
 
 export async function clearApiTokens() {
   await Promise.all([deleteStoredItem(ACCESS_KEY), deleteStoredItem(REFRESH_KEY)]);
+  notifyAuthListeners(false);
 }
 
 export async function getAccessToken(): Promise<string | null> {

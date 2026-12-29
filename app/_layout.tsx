@@ -28,6 +28,12 @@ import { ModeSwitcherModal } from '../src/components/ModeSwitcher';
 import { QuotaPaywallModal } from '../src/components/QuotaPaywallModal';
 import { BackButton } from '../src/components/BackButton';
 import { isSupabaseConfigured, supabase } from '../src/lib/supabase';
+import {
+  apiFetch,
+  getAccessToken,
+  isCustomBackendConfigured,
+  subscribeApiAuth,
+} from '../src/lib/apiClient';
 import { fetchMyProfileAndRole } from '../src/services/authService';
 import { registerPushDevice } from '../src/services/notificationService';
 import { useAuthStore } from '../src/store/authStore';
@@ -69,6 +75,52 @@ function AuthBootstrap() {
         // Keep session; profile screen surfaces retry
       }
     };
+
+    if (isCustomBackendConfigured) {
+      const bootstrapCustomAuth = async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) {
+            if (mounted) {
+              reset();
+              setInitialized(true);
+            }
+            return;
+          }
+          const me = await apiFetch<{
+            user: { _id?: string; id?: string; email?: string; roles?: string[] } | null;
+          }>('/api/auth/me');
+          const uid = String(me.user?.id || me.user?._id || '');
+          if (!uid || !mounted) {
+            reset();
+            setInitialized(true);
+            return;
+          }
+          const sessionUser = { id: uid, email: me.user?.email ?? undefined } as any;
+          setSession({ access_token: token, user: sessionUser } as any);
+          await loadUser(uid);
+        } catch {
+          if (mounted) reset();
+        } finally {
+          if (mounted) setInitialized(true);
+        }
+      };
+
+      bootstrapCustomAuth();
+      const unsub = subscribeApiAuth((signedIn) => {
+        if (!mounted) return;
+        if (signedIn) {
+          bootstrapCustomAuth();
+        } else {
+          reset();
+          queryClient.clear();
+        }
+      });
+      return () => {
+        mounted = false;
+        unsub();
+      };
+    }
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (!mounted) return;

@@ -14,6 +14,7 @@ import {
   DeviceTokenModel,
   NotificationModel,
   NotificationPrefModel,
+  OtpTokenModel,
   PlanMembershipModel,
   ProfileModel,
   SessionModel,
@@ -343,6 +344,239 @@ authRouter.delete('/account', requireAuth, async (req, res, next) => {
         }
       ),
     ]);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.get('/providers', (_req, res) => {
+  return res.json({
+    email: true,
+    google: Boolean(env.googleClientIds.length),
+    phone: Boolean(env.twilio.verifySid || Object.keys(env.testPhoneOtps).length),
+  });
+});
+
+authRouter.post('/magic-link', authRateLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    const rawCode = crypto.randomBytes(24).toString('hex');
+    await OtpTokenModel.create({
+      identifier: email,
+      purpose: 'magic_link',
+      codeHash: hashToken(rawCode),
+      expiresAt: new Date(Date.now() + 15 * 60_000),
+    });
+    return res.json({
+      ok: true,
+      message: 'Check your email for your sign-in link.',
+      ...(env.isProd ? {} : { devToken: rawCode }),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.post('/magic-link/verify', authRateLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const token = String(req.body?.token || '').trim();
+    if (!email || !token) {
+      return res.status(400).json({ error: 'Email and verification token are required.' });
+    }
+
+    const record = await OtpTokenModel.findOne({
+      identifier: email,
+      purpose: 'magic_link',
+      usedAt: null,
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
+
+    if (!record || record.codeHash !== hashToken(token)) {
+      return res.status(401).json({ error: 'Magic link is invalid or expired.' });
+    }
+
+    record.usedAt = new Date();
+    await record.save();
+
+    let user = await UserModel.findOne({ email });
+    if (!user) {
+      user = await UserModel.create({
+        email,
+        emailVerified: true,
+        roles: ['user'],
+        accountStatus: 'active',
+      });
+      await Promise.all([
+        ProfileModel.create({ userId: user._id, fullName: email.split('@')[0] || 'OUTSY Member', city: 'Pune' }),
+        NotificationPrefModel.create({ userId: user._id }),
+      ]);
+    } else if (user.accountStatus !== 'active') {
+      return res.status(403).json({ error: 'Account is suspended or deleted.' });
+    }
+
+    const profile = await ProfileModel.findOne({ userId: user._id }).lean();
+    const tokens = await issueSessionTokens(user, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return res.json({ user: { id: String(user._id), email: user.email, roles: user.roles }, profile, ...tokens });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.post('/phone/otp', authRateLimiter, async (req, res, next) => {
+  try {
+    const phone = String(req.body?.phone || '').trim();
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) {
+      return res.status(400).json({ error: 'Use international E.164 format, e.g. +919876543210.' });
+    }
+
+    if (env.testPhoneOtps[phone]) {
+      return res.json({ ok: true, mode: 'test' });
+    }
+
+    if (env.twilio.accountSid && env.twilio.authToken && env.twilio.verifySid) {
+      const auth = Buffer.from(`${env.twilio.accountSid}:${env.twilio.authToken}`).toString('base64');
+      const body = new URLSearchParams({ To: phone, Channel: 'sms' }).toString();
+      const twRes = await fetch(
+        `https://verify.twilio.com/v2/Services/${env.twilio.verifySid}/Verifications`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+        }
+      );
+      if (!twRes.ok) {
+        return res.status(502).json({ error: 'SMS gateway rejected verification request.' });
+      }
+      return res.json({ ok: true, mode: 'twilio_verify' });
+    }
+
+    return res.status(503).json({
+      error: 'SMS delivery is not configured on this server yet. Connect Twilio Verify or use Google / Email sign-in.',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.post('/phone/verify', authRateLimiter, async (req, res, next) => {
+  try {
+    const phone = String(req.body?.phone || '').trim();
+    const code = String(req.body?.token || '').trim();
+    if (!/^\+[1-9]\d{7,14}$/.test(phone) || !/^\d{4,8}$/.test(code)) {
+      return res.status(400).json({ error: 'Enter a valid phone number and verification code.' });
+    }
+
+    let verified = false;
+    if (env.testPhoneOtps[phone]) {
+      verified = env.testPhoneOtps[phone] === code;
+    } else if (env.twilio.accountSid && env.twilio.authToken && env.twilio.verifySid) {
+      const auth = Buffer.from(`${env.twilio.accountSid}:${env.twilio.authToken}`).toString('base64');
+      const body = new URLSearchParams({ To: phone, Code: code }).toString();
+      const twRes = await fetch(
+        `https://verify.twilio.com/v2/Services/${env.twilio.verifySid}/VerificationCheck`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body,
+        }
+      );
+      if (twRes.ok) {
+        const data = (await twRes.json()) as { status?: string };
+        verified = data.status === 'approved';
+      }
+    }
+
+    if (!verified) {
+      return res.status(401).json({ error: 'Invalid or expired verification code.' });
+    }
+
+    let user = await UserModel.findOne({ phone });
+    if (!user) {
+      user = await UserModel.create({
+        phone,
+        phoneVerified: true,
+        roles: ['user'],
+        accountStatus: 'active',
+      });
+      await Promise.all([
+        ProfileModel.create({ userId: user._id, fullName: 'OUTSY Member', city: 'Pune' }),
+        NotificationPrefModel.create({ userId: user._id }),
+      ]);
+    } else if (user.accountStatus !== 'active') {
+      return res.status(403).json({ error: 'Account is suspended or deleted.' });
+    }
+
+    const profile = await ProfileModel.findOne({ userId: user._id }).lean();
+    const tokens = await issueSessionTokens(user, { userAgent: req.headers['user-agent'], ip: req.ip });
+    return res.json({ user: { id: String(user._id), phone: user.phone, roles: user.roles }, profile, ...tokens });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.post('/forgot-password', authRateLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    const user = await UserModel.findOne({ email, accountStatus: 'active' }).lean();
+    if (user) {
+      const code = String(crypto.randomInt(100000, 999999));
+      await OtpTokenModel.create({
+        identifier: email,
+        purpose: 'password_reset',
+        codeHash: hashToken(code),
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+      });
+      return res.json({
+        ok: true,
+        message: 'If an account exists, a reset code has been sent.',
+        ...(env.isProd ? {} : { devCode: code }),
+      });
+    }
+    return res.json({ ok: true, message: 'If an account exists, a reset code has been sent.' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+authRouter.post('/reset-password', authRateLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+    if (!email || !code || newPassword.length < 8) {
+      return res.status(400).json({ error: 'Email, valid reset code, and 8+ char password are required.' });
+    }
+
+    const record = await OtpTokenModel.findOne({
+      identifier: email,
+      purpose: 'password_reset',
+      usedAt: null,
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
+
+    if (!record || record.codeHash !== hashToken(code)) {
+      return res.status(401).json({ error: 'Invalid or expired reset code.' });
+    }
+
+    record.usedAt = new Date();
+    await record.save();
+
+    const user = await UserModel.findOne({ email, accountStatus: 'active' });
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    await user.save();
+    await SessionModel.updateMany({ userId: user._id }, { $set: { revokedAt: new Date() } });
+
     return res.json({ ok: true });
   } catch (err) {
     return next(err);

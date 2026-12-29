@@ -23,7 +23,6 @@ import {
 } from '../../src/components/ui';
 import {
   fetchAuthProviderStatus,
-  sendEmailMagicLink,
   sendPhoneOtp,
   signInWithEmail,
   signInWithGoogle,
@@ -61,7 +60,7 @@ export default function LoginScreen() {
   const updateProfileLocal = useOutseeStore((s) => s.updateProfileLocal);
   const onboardingCompleted = useOutseeStore((s) => s.onboardingCompleted);
 
-  const [mode, setMode] = useState<'email' | 'magic' | 'phone'>('email');
+  const [mode, setMode] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -99,29 +98,6 @@ export default function LoginScreen() {
     try {
       await signInWithEmail(parsedEmail.data, password);
       router.replace('/');
-    } catch (e) {
-      setError(normalizeError(e));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleMagicLink = async () => {
-    setError(null);
-    setSuccessMsg(null);
-    const parsedEmail = emailSchema.safeParse(email);
-    if (!parsedEmail.success) {
-      setError(parsedEmail.error.issues[0].message);
-      return;
-    }
-    if (!isSupabaseConfigured) {
-      setError('Backend credentials are not configured in .env yet.');
-      return;
-    }
-    setLoading(true);
-    try {
-      await sendEmailMagicLink(parsedEmail.data);
-      setSuccessMsg('Sign-in link sent! Check your email inbox to log in with one tap.');
     } catch (e) {
       setError(normalizeError(e));
     } finally {
@@ -201,26 +177,20 @@ export default function LoginScreen() {
         <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
       </View>
 
-      <SegmentedControl
-        options={
-          __DEV__ || process.env.EXPO_PUBLIC_PHONE_OTP_LIVE === 'true'
-            ? [
-                { key: 'email', label: 'Email' },
-                { key: 'magic', label: 'Magic link' },
-                { key: 'phone', label: 'Phone' },
-              ]
-            : [
-                { key: 'email', label: 'Email' },
-                { key: 'magic', label: 'Magic link' },
-              ]
-        }
-        value={mode}
-        onChange={(m) => {
-          setMode(m);
-          setError(null);
-          setSuccessMsg(null);
-        }}
-      />
+      {__DEV__ || process.env.EXPO_PUBLIC_PHONE_OTP_LIVE === 'true' ? (
+        <SegmentedControl<'email' | 'phone'>
+          options={[
+            { key: 'email', label: 'Email' },
+            { key: 'phone', label: 'Phone' },
+          ]}
+          value={mode}
+          onChange={(m) => {
+            setMode(m);
+            setError(null);
+            setSuccessMsg(null);
+          }}
+        />
+      ) : null}
 
       {mode === 'email' ? (
         <View style={styles.form}>
@@ -264,34 +234,6 @@ export default function LoginScreen() {
             </View>
           ) : null}
           <Button title="Log in" onPress={handleEmailLogin} loading={loading} size="lg" />
-        </View>
-      ) : null}
-
-      {mode === 'magic' ? (
-        <View style={styles.form}>
-          <Input
-            label="Email address"
-            placeholder="you@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            leftIcon="mail-outline"
-            value={email}
-            onChangeText={setEmail}
-            hint="We'll email you a one-tap sign-in link (no password needed)."
-          />
-          {error ? (
-            <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
-              <Ionicons name="alert-circle-outline" size={16} color={theme.error} />
-              <Text style={[typography.caption, { color: theme.error, flex: 1 }]}>{error}</Text>
-            </View>
-          ) : null}
-          {successMsg ? (
-            <View style={[styles.banner, { backgroundColor: theme.successSoft, borderColor: theme.success }]}>
-              <Ionicons name="checkmark-circle-outline" size={16} color={theme.success} />
-              <Text style={[typography.caption, { color: theme.success, flex: 1 }]}>{successMsg}</Text>
-            </View>
-          ) : null}
-          <Button title="Send magic link" onPress={handleMagicLink} loading={loading} size="lg" />
         </View>
       ) : null}
 

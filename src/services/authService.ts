@@ -2,6 +2,12 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { assertSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
+import {
+  apiFetch,
+  clearApiTokens,
+  isCustomBackendConfigured,
+  saveApiTokens,
+} from '../lib/apiClient';
 import type { AdminRoleType, Profile } from '../types/database';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -44,6 +50,19 @@ export async function fetchAuthProviderStatus(): Promise<AuthProviderStatus> {
 }
 
 export async function signUpWithEmail(email: string, password: string, fullName: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{
+      user: { id: string; email: string; roles: string[] };
+      accessToken: string;
+      refreshToken: string;
+    }>('/api/auth/register', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email: email.trim(), password, fullName: fullName.trim() }),
+    });
+    await saveApiTokens(res.accessToken, res.refreshToken);
+    return { user: res.user as any, session: { access_token: res.accessToken, user: res.user } as any };
+  }
   assertSupabaseConfigured();
   const redirectTo = getAuthRedirectUrl();
   const { data, error } = await supabase.auth.signUp({
@@ -59,6 +78,19 @@ export async function signUpWithEmail(email: string, password: string, fullName:
 }
 
 export async function signInWithEmail(email: string, password: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{
+      user: { id: string; email: string; roles: string[] };
+      accessToken: string;
+      refreshToken: string;
+    }>('/api/auth/login', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+    await saveApiTokens(res.accessToken, res.refreshToken);
+    return { user: res.user as any, session: { access_token: res.accessToken, user: res.user } as any };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.auth.signInWithPassword({
     email: email.trim(),
@@ -167,11 +199,21 @@ export async function requestPasswordReset(email: string) {
 }
 
 export async function signOut() {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await clearApiTokens();
+    return;
+  }
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
 
 export async function deleteMyAccount() {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch('/api/auth/account', { method: 'DELETE' });
+    await clearApiTokens();
+    return res;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.functions.invoke('delete-account', {
     method: 'POST',

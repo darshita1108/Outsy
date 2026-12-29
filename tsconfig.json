@@ -12,5 +12,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"],
-  "exclude": ["node_modules", "supabase/functions", "tests"]
+  "exclude": ["node_modules", "supabase/functions", "tests", "server"]
 }

@@ -1,0 +1,333 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth, writeRateLimiter } from '../middleware/firewall';
+import { serializePlan } from '../lib/serializers';
+import {
+  ConversationModel,
+  DateInterestModel,
+  PlanMembershipModel,
+  PlanModel,
+  UserBlockModel,
+} from '../models';
+import { dispatchNotification } from '../services/notificationService';
+
+export const plansRouter = Router();
+
+plansRouter.use(requireAuth);
+
+plansRouter.get('/', async (req, res, next) => {
+  try {
+    const mode = req.query.mode === 'date' ? 'date' : 'social';
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+
+    const blocks = await UserBlockModel.find({
+      $or: [{ blockerId: req.auth!.userId }, { blockedId: req.auth!.userId }],
+    }).lean();
+    const blockedIds = blocks.map((b) =>
+      String(b.blockerId) === req.auth!.userId ? String(b.blockedId) : String(b.blockerId)
+    );
+
+    const filter: Record<string, unknown> = {
+      mode,
+      status: 'open',
+      startsAt: { $gte: new Date(Date.now() - 30 * 60_000) },
+      ...(blockedIds.length ? { hostId: { $nin: blockedIds } } : {}),
+    };
+    if (city) {
+      filter.city = new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    }
+
+    const plans = await PlanModel.find(filter).sort({ startsAt: 1 }).limit(60).lean();
+    const memberships = await PlanMembershipModel.find({
+      userId: req.auth!.userId,
+      planId: { $in: plans.map((p) => p._id) },
+    }).lean();
+    const acceptedSet = new Set(
+      memberships.filter((m) => m.status === 'accepted').map((m) => String(m.planId))
+    );
+
+    return res.json({
+      plans: plans.map((p) =>
+        serializePlan(p as any, String(p.hostId) === req.auth!.userId || acceptedSet.has(String(p._id)))
+      ),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+const createPlanSchema = z.object({
+  mode: z.enum(['social', 'date']).default('social'),
+  title: z.string().trim().min(3).max(140),
+  description: z.string().max(2000).optional(),
+  categorySlug: z.string().trim().min(1).max(60),
+  categoryName: z.string().trim().min(1).max(60),
+  city: z.string().trim().min(1).max(80),
+  area: z.string().trim().min(1).max(120),
+  venueName: z.string().max(120).nullable().optional(),
+  privateAddress: z.string().max(200).nullable().optional(),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  startsAt: z.string(),
+  endsAt: z.string().nullable().optional(),
+  maxParticipants: z.number().int().min(2).max(100).default(6),
+  budgetLabel: z.string().max(60).optional(),
+  estimatedBudgetMinor: z.number().int().min(0).optional(),
+  currency: z.string().max(8).optional(),
+  coverImageUrl: z.string().max(600).nullable().optional(),
+  galleryUrls: z.array(z.string().max(600)).max(8).optional(),
+  vibe: z.string().max(60).nullable().optional(),
+  eligibleGenders: z.array(z.string().max(40)).optional(),
+  planMinAge: z.number().int().min(18).max(99).optional(),
+  planMaxAge: z.number().int().min(18).max(99).optional(),
+  intentionOverride: z.string().max(40).nullable().optional(),
+  discloseIntention: z.boolean().optional(),
+});
+
+plansRouter.post('/', writeRateLimiter, async (req, res, next) => {
+  try {
+    const parsed = createPlanSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid plan data.' });
+    }
+    const startsAt = new Date(parsed.data.startsAt);
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60_000) {
+      return res.status(400).json({ error: 'Plan start time must be in the future.' });
+    }
+
+    const plan = await PlanModel.create({
+      ...parsed.data,
+      hostId: req.auth!.userId,
+      startsAt,
+      endsAt: parsed.data.endsAt ? new Date(parsed.data.endsAt) : null,
+      acceptedCount: 1,
+      maxParticipants: parsed.data.mode === 'date' ? 2 : parsed.data.maxParticipants,
+    });
+
+    await PlanMembershipModel.create({
+      planId: plan._id,
+      userId: req.auth!.userId,
+      role: 'host',
+      status: 'accepted',
+    });
+
+    if (plan.mode === 'social') {
+      await ConversationModel.create({
+        type: 'plan_group',
+        mode: 'social',
+        planId: plan._id,
+        pairKey: `plan_group:${String(plan._id)}`,
+        participantIds: [req.auth!.userId],
+      });
+    }
+
+    return res.status(201).json({ plan: serializePlan(plan as any, true) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.get('/:id', async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id).lean();
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+
+    const membership = await PlanMembershipModel.findOne({
+      planId: plan._id,
+      userId: req.auth!.userId,
+    }).lean();
+    const canSeePrivate =
+      String(plan.hostId) === req.auth!.userId || membership?.status === 'accepted';
+
+    return res.json({
+      plan: serializePlan(plan as any, canSeePrivate),
+      myMembershipStatus: membership?.status ?? null,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.post('/:id/action', writeRateLimiter, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      action: z.enum(['interested', 'skipped', 'request_join', 'withdraw']),
+      message: z.string().max(500).optional(),
+      voiceNoteUrl: z.string().max(600).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid plan action.' });
+    }
+
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) === req.auth!.userId) {
+      return res.status(400).json({ error: 'You are the host of this plan.' });
+    }
+
+    const statusMap = {
+      interested: 'interested',
+      skipped: 'skipped',
+      request_join: 'pending',
+      withdraw: 'withdrawn',
+    } as const;
+
+    if (plan.mode === 'date') {
+      const dateStatus =
+        parsed.data.action === 'interested'
+          ? 'saved'
+          : parsed.data.action === 'request_join'
+          ? 'pending'
+          : parsed.data.action;
+
+      await DateInterestModel.findOneAndUpdate(
+        { planId: plan._id, fromUserId: req.auth!.userId },
+        {
+          $set: {
+            toUserId: plan.hostId,
+            status: dateStatus,
+            note: parsed.data.message ?? null,
+            voiceNoteUrl: parsed.data.voiceNoteUrl ?? null,
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      // Product rule: Save/Interested NEVER notifies host; only explicit request_join notifies host!
+      if (parsed.data.action === 'request_join') {
+        await dispatchNotification({
+          userId: String(plan.hostId),
+          type: 'date_interest',
+          title: 'New Date Interest',
+          body: `Someone sent interest in "${plan.title}"`,
+          entityType: 'plan',
+          entityId: String(plan._id),
+        });
+      }
+      return res.json({ ok: true, status: dateStatus });
+    }
+
+    const nextStatus = statusMap[parsed.data.action];
+    await PlanMembershipModel.findOneAndUpdate(
+      { planId: plan._id, userId: req.auth!.userId },
+      {
+        $set: {
+          role: 'guest',
+          status: nextStatus,
+          message: parsed.data.message ?? null,
+          voiceNoteUrl: parsed.data.voiceNoteUrl ?? null,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    if (parsed.data.action === 'request_join') {
+      await dispatchNotification({
+        userId: String(plan.hostId),
+        type: 'join_request',
+        title: 'New Join Request',
+        body: `Someone requested to join "${plan.title}"`,
+        entityType: 'plan',
+        entityId: String(plan._id),
+      });
+    }
+
+    return res.json({ ok: true, status: nextStatus });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.post('/:id/respond', writeRateLimiter, async (req, res, next) => {
+  try {
+    const schema = z.object({
+      guestUserId: z.string().min(1),
+      decision: z.enum(['accepted', 'declined']),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid response payload.' });
+    }
+
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can respond to requests.' });
+    }
+
+    if (parsed.data.decision === 'accepted') {
+      // Atomic capacity check: never overbook!
+      const updated = await PlanModel.findOneAndUpdate(
+        { _id: plan._id, $expr: { $lt: ['$acceptedCount', '$maxParticipants'] } },
+        { $inc: { acceptedCount: 1 } },
+        { new: true }
+      );
+      if (!updated) {
+        return res.status(409).json({ error: 'This plan is already full.' });
+      }
+      if (updated.acceptedCount >= updated.maxParticipants) {
+        updated.status = 'closed';
+        await updated.save();
+      }
+    }
+
+    if (plan.mode === 'date') {
+      await DateInterestModel.updateOne(
+        { planId: plan._id, fromUserId: parsed.data.guestUserId },
+        { $set: { status: parsed.data.decision } }
+      );
+      if (parsed.data.decision === 'accepted') {
+        const pair = [String(plan.hostId), parsed.data.guestUserId].sort();
+        await ConversationModel.findOneAndUpdate(
+          { pairKey: `date_private:${String(plan._id)}:${pair[0]}:${pair[1]}` },
+          {
+            $setOnInsert: {
+              type: 'date_private',
+              mode: 'date',
+              planId: plan._id,
+              participantIds: pair,
+            },
+          },
+          { upsert: true }
+        );
+      }
+    } else {
+      await PlanMembershipModel.updateOne(
+        { planId: plan._id, userId: parsed.data.guestUserId },
+        { $set: { status: parsed.data.decision, respondedAt: new Date() } }
+      );
+      if (parsed.data.decision === 'accepted') {
+        // One plan = One group chat: add accepted guest to the shared plan_group
+        await ConversationModel.findOneAndUpdate(
+          { pairKey: `plan_group:${String(plan._id)}` },
+          {
+            $setOnInsert: {
+              type: 'plan_group',
+              mode: 'social',
+              planId: plan._id,
+            },
+            $addToSet: { participantIds: { $each: [plan.hostId, parsed.data.guestUserId] } },
+          },
+          { upsert: true }
+        );
+      }
+    }
+
+    await dispatchNotification({
+      userId: parsed.data.guestUserId,
+      type: parsed.data.decision === 'accepted' ? 'request_accepted' : 'request_declined',
+      title: parsed.data.decision === 'accepted' ? 'You’re in!' : 'Request update',
+      body:
+        parsed.data.decision === 'accepted'
+          ? `Your request for "${plan.title}" was accepted!`
+          : `Your request for "${plan.title}" was declined.`,
+      entityType: 'plan',
+      entityId: String(plan._id),
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});

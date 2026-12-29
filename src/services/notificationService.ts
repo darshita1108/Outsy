@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import { uniqueChannel } from './communicationService';
 import type { NotificationItem, NotificationPreferences } from '../types/database';
 
@@ -47,6 +48,18 @@ export async function registerPushDevice(userId: string): Promise<{
   }
 
   const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/notifications/devices', {
+      method: 'POST',
+      body: JSON.stringify({
+        expoPushToken: tokenData.data,
+        platform: Platform.OS === 'ios' ? 'ios' : 'android',
+        deviceName: Device.modelName ?? null,
+      }),
+    });
+    return { registered: true };
+  }
+
   const { error } = await supabase.from('user_devices').upsert(
     {
       user_id: userId,
@@ -63,6 +76,10 @@ export async function registerPushDevice(userId: string): Promise<{
 }
 
 export async function fetchNotifications(userId: string): Promise<NotificationItem[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ items: NotificationItem[] }>('/api/notifications');
+    return res.items ?? [];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('notifications')
@@ -75,6 +92,10 @@ export async function fetchNotifications(userId: string): Promise<NotificationIt
 }
 
 export async function markNotificationRead(notificationId: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/notifications/${notificationId}/read`, { method: 'POST' });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase
     .from('notifications')
@@ -84,6 +105,10 @@ export async function markNotificationRead(notificationId: string) {
 }
 
 export async function markAllNotificationsRead(userId: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/notifications/read-all', { method: 'POST' });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase
     .from('notifications')

@@ -121,6 +121,18 @@ export async function markAllNotificationsRead(userId: string) {
 export async function fetchNotificationPreferences(
   userId: string
 ): Promise<NotificationPreferences | null> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ preferences: Record<string, any> | null }>('/api/notifications/preferences');
+    const p = res.preferences;
+    if (!p) return null;
+    return {
+      user_id: String(p.userId || userId),
+      push_enabled: Boolean(p.pushEnabled ?? true),
+      join_updates: Boolean(p.joinUpdates ?? true),
+      chat_messages: Boolean(p.chatMessages ?? true),
+      plan_reminders: Boolean(p.planReminders ?? true),
+    } as NotificationPreferences;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('notification_preferences')
@@ -135,6 +147,25 @@ export async function updateNotificationPreferences(
   userId: string,
   updates: Partial<Omit<NotificationPreferences, 'user_id'>>
 ) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ preferences: Record<string, any> }>('/api/notifications/preferences', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(updates.push_enabled !== undefined ? { pushEnabled: updates.push_enabled } : {}),
+        ...(updates.join_updates !== undefined ? { joinUpdates: updates.join_updates } : {}),
+        ...(updates.chat_messages !== undefined ? { chatMessages: updates.chat_messages } : {}),
+        ...(updates.plan_reminders !== undefined ? { planReminders: updates.plan_reminders } : {}),
+      }),
+    });
+    const p = res.preferences ?? {};
+    return {
+      user_id: String(p.userId || userId),
+      push_enabled: Boolean(p.pushEnabled ?? true),
+      join_updates: Boolean(p.joinUpdates ?? true),
+      chat_messages: Boolean(p.chatMessages ?? true),
+      plan_reminders: Boolean(p.planReminders ?? true),
+    } as NotificationPreferences;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('notification_preferences')
@@ -146,6 +177,9 @@ export async function updateNotificationPreferences(
 }
 
 export function subscribeToNotifications(userId: string, onNew: (n: NotificationItem) => void) {
+  if (isCustomBackendConfigured) {
+    return () => {};
+  }
   const channel = supabase
     .channel(uniqueChannel(`notif:${userId}`))
     .on(

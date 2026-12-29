@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, Card, Input, Screen } from '../../src/components/ui';
-import { normalizeError, supabase } from '../../src/lib/supabase';
+import { normalizeError } from '../../src/lib/supabase';
+import { updatePasswordWithFirewall } from '../../src/services/authService';
 import { passwordSchema } from '../../src/lib/validation';
 import { useTheme } from '../../src/store/themeStore';
 import { spacing, typography } from '../../src/theme/tokens';
@@ -29,8 +30,7 @@ export default function ResetPasswordScreen() {
     }
     setSaving(true);
     try {
-      const { error: updErr } = await supabase.auth.updateUser({ password });
-      if (updErr) throw updErr;
+      await updatePasswordWithFirewall(password);
       setDone(true);
     } catch (e) {
       setError(normalizeError(e));

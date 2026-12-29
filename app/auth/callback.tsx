@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { Button, Card, Screen } from '../../src/components/ui';
 import { supabase, normalizeError } from '../../src/lib/supabase';
-import { fetchMyProfileAndRole } from '../../src/services/authService';
+import { isCustomBackendConfigured } from '../../src/lib/apiClient';
+import { completeGoogleTokenLogin, fetchMyProfileAndRole } from '../../src/services/authService';
 import { useAuthStore } from '../../src/store/authStore';
 import { useTheme } from '../../src/store/themeStore';
 import { spacing, typography } from '../../src/theme/tokens';
@@ -43,6 +44,44 @@ export default function AuthCallbackScreen() {
         router.replace('/(tabs)/explore');
       }
     };
+
+    if (isCustomBackendConfigured) {
+      (async () => {
+        try {
+          const rawUrl =
+            Platform.OS === 'web' && typeof window !== 'undefined'
+              ? window.location.href
+              : await Linking.getInitialURL();
+          if (!rawUrl) {
+            router.replace('/(auth)/login');
+            return;
+          }
+          const parsed = new URL(rawUrl);
+          const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+          const errDesc =
+            hashParams.get('error_description') ??
+            parsed.searchParams.get('error_description') ??
+            parsed.searchParams.get('error');
+          if (errDesc) {
+            if (active) setError(normalizeError(decodeURIComponent(errDesc)));
+            return;
+          }
+          const accessToken =
+            hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
+          if (!accessToken) {
+            if (active) setError('Missing OAuth token in callback.');
+            return;
+          }
+          const { session } = await completeGoogleTokenLogin(accessToken);
+          await routeAfterSession(session, null);
+        } catch (e) {
+          if (active) setError(normalizeError(e));
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active || !session) return;

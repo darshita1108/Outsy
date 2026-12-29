@@ -302,6 +302,24 @@ authRouter.post('/logout', requireAuth, async (req, res, next) => {
   }
 });
 
+authRouter.post('/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const newPassword = String(req.body?.password || '');
+    if (newPassword.length < 8 || newPassword.length > 72) {
+      return res.status(400).json({ error: 'Password must be 8–72 characters.' });
+    }
+    const user = await UserModel.findById(req.auth!.userId);
+    if (!user || user.accountStatus !== 'active') {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    user.passwordHash = await bcrypt.hash(newPassword, 12);
+    await user.save();
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 authRouter.get('/me', requireAuth, async (req, res, next) => {
   try {
     const [user, profile, dateProfile] = await Promise.all([

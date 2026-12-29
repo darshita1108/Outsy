@@ -167,7 +167,59 @@ export async function verifyPhoneOtp(phone: string, token: string) {
   return data;
 }
 
+export async function completeGoogleTokenLogin(accessToken: string) {
+  const res = await apiFetch<{
+    user: { id: string; email?: string; roles: string[] };
+    accessToken: string;
+    refreshToken: string;
+  }>('/api/auth/google', {
+    method: 'POST',
+    skipAuth: true,
+    body: JSON.stringify({ accessToken }),
+  });
+  await saveApiTokens(res.accessToken, res.refreshToken);
+  return { user: res.user as any, session: { access_token: res.accessToken, user: res.user } as any };
+}
+
 export async function signInWithGoogle() {
+  if (isCustomBackendConfigured) {
+    const clientId = (process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      throw new Error('Google Sign-In client ID (EXPO_PUBLIC_GOOGLE_CLIENT_ID) is not configured yet.');
+    }
+    const redirectTo = getAuthRedirectUrl();
+    const authUrl =
+      'https://accounts.google.com/o/oauth2/v2/auth?' +
+      new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectTo,
+        response_type: 'token',
+        scope: 'openid email profile',
+        prompt: 'select_account',
+      }).toString();
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.location.href = authUrl;
+      return { url: authUrl, completed: false };
+    }
+
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectTo);
+    if (result.type === 'cancel' || result.type === 'dismiss') {
+      return { url: authUrl, completed: false };
+    }
+    if (result.type === 'success' && result.url) {
+      const parsed = new URL(result.url);
+      const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
+      const accessToken = hashParams.get('access_token') ?? parsed.searchParams.get('access_token');
+      if (!accessToken) {
+        throw new Error('Google sign-in did not return an access token.');
+      }
+      await completeGoogleTokenLogin(accessToken);
+      return { url: authUrl, completed: true };
+    }
+    return { url: authUrl, completed: false };
+  }
+
   assertSupabaseConfigured();
   // Prevent redirecting the web browser tab to supabase.co/auth/v1/authorize raw 400 JSON!
   const status = await fetchAuthProviderStatus().catch(() => null);
@@ -233,6 +285,18 @@ export async function requestPasswordReset(email: string) {
   assertSupabaseConfigured();
   const redirectTo = getAuthRedirectUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  if (error) throw error;
+}
+
+export async function updatePasswordWithFirewall(password: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+    return;
+  }
+  const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
 }
 

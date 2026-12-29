@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import type { Conversation, Message, Poll, PollCategory } from '../types/database';
 
 // supabase.channel() returns an already-subscribed channel when the topic is reused
@@ -6,6 +7,12 @@ import type { Conversation, Message, Poll, PollCategory } from '../types/databas
 export const uniqueChannel = (topic: string) => `${topic}:${Math.random().toString(36).slice(2, 10)}`;
 
 export async function fetchPlanConversation(planId: string): Promise<Conversation | null> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ conversations: any[] }>('/api/messages/conversations?mode=social');
+    const found = (res.conversations ?? []).find((c) => String(c.planId) === planId);
+    if (!found) return null;
+    return { id: String(found._id), plan_id: planId } as unknown as Conversation;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('conversations')
@@ -21,6 +28,17 @@ export async function fetchMessages(
   limit = 40,
   beforeIso?: string
 ): Promise<Message[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ messages: any[] }>(`/api/messages/conversations/${conversationId}/messages`);
+    return (res.messages ?? []).map((m) => ({
+      id: String(m._id),
+      conversation_id: String(m.conversationId),
+      sender_id: String(m.senderId),
+      body: m.body,
+      message_type: m.kind,
+      created_at: m.createdAt,
+    })) as unknown as Message[];
+  }
   assertSupabaseConfigured();
   let query = supabase
     .from('messages')
@@ -46,6 +64,25 @@ export async function sendMessage(
   body: string,
   imagePath?: string | null
 ): Promise<Message> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ message: any }>(`/api/messages/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({
+        kind: imagePath ? 'image' : 'text',
+        body: body.trim(),
+        mediaUrl: imagePath ?? null,
+      }),
+    });
+    const m = res.message;
+    return {
+      id: String(m._id),
+      conversation_id: String(m.conversationId),
+      sender_id: String(m.senderId),
+      body: m.body,
+      message_type: m.kind,
+      created_at: m.createdAt,
+    } as unknown as Message;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('messages')
@@ -102,6 +139,9 @@ export function subscribeToMessages(
   conversationId: string,
   onNewMessage: (msg: Message) => void
 ) {
+  if (isCustomBackendConfigured) {
+    return () => {};
+  }
   const channel = supabase
     .channel(uniqueChannel(`chat:${conversationId}`))
     .on(

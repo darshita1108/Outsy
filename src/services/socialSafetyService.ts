@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import type {
   AttendanceStatus,
   DisputeTargetType,
@@ -91,6 +92,13 @@ export async function removeFriend(friendId: string) {
 }
 
 export async function blockUser(blockerId: string, blockedId: string, reason?: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/profiles/block', {
+      method: 'POST',
+      body: JSON.stringify({ userId: blockedId, reason: reason ?? undefined }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase
     .from('user_blocks')
@@ -99,6 +107,10 @@ export async function blockUser(blockerId: string, blockedId: string, reason?: s
 }
 
 export async function unblockUser(blockerId: string, blockedId: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/profiles/block/${blockedId}`, { method: 'DELETE' });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase
     .from('user_blocks')
@@ -115,6 +127,17 @@ export async function submitReport(params: {
   reason: string;
   details?: string;
 }) {
+  if (isCustomBackendConfigured) {
+    return apiFetch('/api/profiles/report', {
+      method: 'POST',
+      body: JSON.stringify({
+        targetType: params.targetType,
+        targetId: params.targetId,
+        reason: params.reason.trim(),
+        details: params.details?.trim() || undefined,
+      }),
+    });
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('reports')

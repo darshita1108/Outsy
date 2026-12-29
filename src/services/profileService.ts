@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiFetch, API_BASE_URL, getAccessToken, isCustomBackendConfigured } from '../lib/apiClient';
 import type {
   ActivityCategory,
   GenderOption,
@@ -53,6 +54,35 @@ export interface OnboardingPayload {
 }
 
 export async function saveOnboarding(userId: string, payload: OnboardingPayload): Promise<Profile> {
+  if (isCustomBackendConfigured) {
+    const approxLat = payload.approx_lat != null ? Math.round(payload.approx_lat * 100) / 100 : null;
+    const approxLng = payload.approx_lng != null ? Math.round(payload.approx_lng * 100) / 100 : null;
+    const res = await apiFetch<{ profile: Record<string, any> }>('/api/profiles/me', {
+      method: 'PUT',
+      body: JSON.stringify({
+        fullName: payload.full_name.trim(),
+        dateOfBirth: payload.date_of_birth,
+        gender: payload.gender,
+        avatarUrl: payload.avatar_url ?? undefined,
+        city: payload.city.trim(),
+        approxLat,
+        approxLng,
+        bio: payload.bio.trim(),
+        interests: payload.interests,
+        onboardingCompleted: true,
+        ...(payload.privacy.show_age !== undefined ? { showAge: payload.privacy.show_age } : {}),
+        ...(payload.privacy.show_city !== undefined ? { showCity: payload.privacy.show_city } : {}),
+      }),
+    });
+    return {
+      id: userId,
+      full_name: res.profile.fullName,
+      city: res.profile.city,
+      avatar_url: res.profile.avatarUrl ?? null,
+      bio: res.profile.bio ?? '',
+      onboarding_completed: true,
+    } as unknown as Profile;
+  }
   assertSupabaseConfigured();
   const birthYear = Number(payload.date_of_birth.slice(0, 4));
   // Round approximate coordinates to ~1.1km precision for user privacy
@@ -141,6 +171,28 @@ export interface ProfileDetailsPayload {
 
 /** Updates editable profile fields only — never touches date of birth or onboarding-only data. */
 export async function updateProfileDetails(userId: string, payload: ProfileDetailsPayload): Promise<Profile> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ profile: Record<string, any> }>('/api/profiles/me', {
+      method: 'PUT',
+      body: JSON.stringify({
+        fullName: payload.full_name.trim(),
+        city: payload.city.trim(),
+        bio: payload.bio.trim(),
+        interests: payload.interests,
+        ...(payload.avatar_url !== undefined ? { avatarUrl: payload.avatar_url } : {}),
+        ...(payload.approx_lat !== undefined ? { approxLat: payload.approx_lat } : {}),
+        ...(payload.approx_lng !== undefined ? { approxLng: payload.approx_lng } : {}),
+      }),
+    });
+    return {
+      id: userId,
+      full_name: res.profile.fullName,
+      city: res.profile.city,
+      avatar_url: res.profile.avatarUrl ?? null,
+      bio: res.profile.bio ?? '',
+      onboarding_completed: Boolean(res.profile.onboardingCompleted),
+    } as unknown as Profile;
+  }
   assertSupabaseConfigured();
   const updates: Record<string, unknown> = {
     full_name: payload.full_name.trim(),
@@ -162,6 +214,25 @@ export async function updateProfileDetails(userId: string, payload: ProfileDetai
 }
 
 export async function fetchProfileDetail(userId: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ profile: Record<string, any> }>(`/api/profiles/${userId}`);
+    const p = res.profile;
+    return {
+      profile: {
+        id: String(p.userId || userId),
+        full_name: p.fullName,
+        avatar_url: p.avatarUrl ?? null,
+        city: p.city ?? null,
+        bio: p.bio ?? '',
+        identity_verified: Boolean(p.verified),
+      } as unknown as Profile,
+      interests: (p.interests ?? []) as string[],
+      favoriteCategoryIds: [] as string[],
+      attendanceRecords: [] as any[],
+      reviews: [] as any[],
+      completedOutingsCount: 0,
+    };
+  }
   assertSupabaseConfigured();
   const [profileRes, interestsRes, prefsRes, attendanceRes, reviewsRes, completedRes] =
     await Promise.all([
@@ -209,6 +280,17 @@ export async function fetchMyPrivateData(userId: string): Promise<UserPrivateDat
 }
 
 export async function fetchMyPrivacySettings(userId: string): Promise<UserPrivacySettings | null> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ profile: Record<string, any> | null }>('/api/profiles/me');
+    const p = res.profile;
+    if (!p) return null;
+    return {
+      user_id: userId,
+      show_age: Boolean(p.showAge ?? true),
+      show_city: Boolean(p.showCity ?? true),
+      show_attendance_history: Boolean(p.showActivity ?? true),
+    } as unknown as UserPrivacySettings;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('user_privacy_settings')
@@ -223,6 +305,17 @@ export async function updatePrivacySettings(
   userId: string,
   updates: Partial<Omit<UserPrivacySettings, 'user_id'>>
 ): Promise<UserPrivacySettings> {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/profiles/me', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(updates.show_age !== undefined ? { showAge: updates.show_age } : {}),
+        ...(updates.show_city !== undefined ? { showCity: updates.show_city } : {}),
+        ...(updates.show_attendance_history !== undefined ? { showActivity: updates.show_attendance_history } : {}),
+      }),
+    });
+    return { user_id: userId, ...updates } as UserPrivacySettings;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('user_privacy_settings')
@@ -234,6 +327,32 @@ export async function updatePrivacySettings(
 }
 
 export async function uploadAvatarImage(userId: string, uri: string, mimeType = 'image/jpeg'): Promise<string> {
+  if (isCustomBackendConfigured) {
+    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+    const signed = await apiFetch<{ mode: 's3' | 'local'; uploadUrl: string; publicUrl: string }>(
+      '/api/media/signed-url',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folder: 'avatars', contentType: mimeType, ext }),
+      }
+    );
+    const response = await fetch(uri);
+    const blob = await response.blob();
+    if (blob.size > 5 * 1024 * 1024) {
+      throw new Error('Profile photo must be smaller than 5 MB.');
+    }
+    const targetUrl = signed.uploadUrl.startsWith('/') ? `${API_BASE_URL}${signed.uploadUrl}` : signed.uploadUrl;
+    const token = signed.mode === 'local' ? await getAccessToken() : null;
+    await fetch(targetUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': mimeType,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: blob,
+    });
+    return signed.publicUrl.startsWith('/') ? `${API_BASE_URL}${signed.publicUrl}` : signed.publicUrl;
+  }
   assertSupabaseConfigured();
   const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
   const filePath = `${userId}/avatar-${Date.now()}.${ext}`;

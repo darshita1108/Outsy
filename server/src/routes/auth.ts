@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
+import { sendTransactionalEmail } from '../services/emailService';
 import {
   authRateLimiter,
   requireAuth,
@@ -551,6 +552,11 @@ authRouter.post('/forgot-password', authRateLimiter, async (req, res, next) => {
         purpose: 'password_reset',
         codeHash: hashToken(code),
         expiresAt: new Date(Date.now() + 15 * 60_000),
+      });
+      await sendTransactionalEmail({
+        to: email,
+        subject: 'Your OUTSY password reset code',
+        text: `Your OUTSY password reset code is: ${code}. It expires in 15 minutes.`,
       });
       return res.json({
         ok: true,

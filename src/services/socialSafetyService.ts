@@ -13,6 +13,9 @@ export async function fetchFriendsAndRequests(userId: string): Promise<{
   incoming: FriendRecord[];
   outgoing: FriendRecord[];
 }> {
+  if (isCustomBackendConfigured) {
+    return apiFetch('/api/social/friends');
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('friends')
@@ -69,6 +72,13 @@ export async function fetchPreviousCompanions(userId: string) {
 }
 
 export async function sendFriendRequest(requesterId: string, addresseeId: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ friend: any }>('/api/social/friends/request', {
+      method: 'POST',
+      body: JSON.stringify({ addresseeId }),
+    });
+    return res.friend;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('friends')
@@ -80,12 +90,23 @@ export async function sendFriendRequest(requesterId: string, addresseeId: string
 }
 
 export async function respondFriendRequest(friendId: string, status: 'accepted' | 'rejected') {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/social/friends/${friendId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ status: status === 'accepted' ? 'accepted' : 'declined' }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.from('friends').update({ status }).eq('id', friendId);
   if (error) throw error;
 }
 
 export async function removeFriend(friendId: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/social/friends/${friendId}`, { method: 'DELETE' });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.from('friends').delete().eq('id', friendId);
   if (error) throw error;

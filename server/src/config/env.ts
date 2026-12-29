@@ -50,6 +50,10 @@ export const env = {
     authToken: process.env.TWILIO_AUTH_TOKEN?.trim() || '',
     verifySid: process.env.TWILIO_VERIFY_SERVICE_SID?.trim() || '',
   },
+  email: {
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
+    from: process.env.EMAIL_FROM?.trim() || 'OUTSY <no-reply@outsy.app>',
+  },
 };
 
 export const isS3Configured = Boolean(

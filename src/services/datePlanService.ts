@@ -1,6 +1,7 @@
 // OUTSY Activity-First Date Mode Supabase Service Layer.
 // Connects directly to migration 0007 tables & atomic FOR UPDATE RPCs when live backend is configured.
 
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   AttractionOption,
@@ -27,6 +28,25 @@ export async function saveDatePreferencesLive(params: {
   showLocation: boolean;
   onboardingCompleted: boolean;
 }) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/date/preferences', {
+      method: 'PUT',
+      body: JSON.stringify({
+        datingIntentions: params.datingIntentions,
+        openToIntentions: params.openToIntentions,
+        interestedIn: params.interestedIn,
+        preferredMinAge: params.minAge,
+        preferredMaxAge: params.maxAge,
+        preferredDistanceKm: params.maxDistanceKm,
+        preferredActivities: params.preferredActivities,
+        idealFirstDate: params.idealFirstDate.trim(),
+        discloseIntention: params.discloseIntention,
+        dateModeStatus: params.dateModeStatus,
+        dateOnboardingCompleted: params.onboardingCompleted,
+      }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.from('date_preferences').upsert({
     user_id: params.userId,
@@ -52,6 +72,13 @@ export async function saveDatePreferencesLive(params: {
 }
 
 export async function setDateModeStatusLive(userId: string, status: DateModeStatus) {
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/date/status', {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase
     .from('date_preferences')
@@ -61,6 +88,13 @@ export async function setDateModeStatusLive(userId: string, status: DateModeStat
 }
 
 export async function saveDatePlanBookmarkLive(userId: string, planId: string, save: boolean) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/date/plans/${planId}/save`, {
+      method: 'POST',
+      body: JSON.stringify({ save }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   if (save) {
     const { error } = await supabase
@@ -78,6 +112,12 @@ export async function saveDatePlanBookmarkLive(userId: string, planId: string, s
 }
 
 export async function sendDateInterestLive(planId: string, introductionMessage = '') {
+  if (isCustomBackendConfigured) {
+    return apiFetch(`/api/date/plans/${planId}/interest`, {
+      method: 'POST',
+      body: JSON.stringify({ introductionMessage: introductionMessage.trim() }),
+    });
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('send_date_interest_atomic', {
     p_plan_id: planId,
@@ -91,6 +131,12 @@ export async function respondDateInterestLive(
   interestId: string,
   action: 'accept' | 'decline'
 ) {
+  if (isCustomBackendConfigured) {
+    return apiFetch(`/api/date/interests/${interestId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('respond_date_interest_atomic', {
     p_interest_id: interestId,
@@ -110,6 +156,10 @@ export async function confirmDateLive(planId: string) {
 }
 
 export async function fetchDateConversationsLive(userId: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ matches: any[] }>('/api/date/matches');
+    return res.matches ?? [];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('date_conversations')
@@ -126,6 +176,16 @@ export async function sendDateMessageLive(params: {
   body: string;
   clientTempId?: string;
 }) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ message: any }>(
+      `/api/messages/conversations/${params.conversationId}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ body: params.body.trim(), messageType: 'text' }),
+      }
+    );
+    return res.message;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('date_messages')

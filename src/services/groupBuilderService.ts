@@ -1,3 +1,4 @@
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   InterestedPersonRow,
@@ -7,6 +8,20 @@ import type {
 } from '../types/database';
 
 export async function fetchInterestedPeople(planId: string): Promise<InterestedPersonRow[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ requests: any[] }>(`/api/plans/${planId}/requests`);
+    return (res.requests ?? []).map((r) => ({
+      request_id: r.id,
+      user_id: r.userId,
+      full_name: r.profile?.fullName ?? 'Member',
+      avatar_url: r.profile?.avatarUrl ?? null,
+      city: r.profile?.city ?? null,
+      bio: r.profile?.bio ?? '',
+      status: r.status,
+      note: r.message ?? null,
+      created_at: r.createdAt,
+    })) as unknown as InterestedPersonRow[];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('get_interested_people_for_host', {
     p_plan_id: planId,
@@ -19,6 +34,13 @@ export async function reviewJoinRequestV2(
   requestId: string,
   decision: 'approved' | 'rejected' | 'waitlisted'
 ) {
+  if (isCustomBackendConfigured) {
+    const mapped = decision === 'approved' ? 'accepted' : 'declined';
+    return apiFetch(`/api/plans/requests/${requestId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: mapped }),
+    });
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('review_join_request_v2', {
     p_request_id: requestId,
@@ -77,6 +99,14 @@ export async function saveProfessionalDetails(
 }
 
 export async function fetchMyConversations(userId: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ conversations: any[] }>('/api/social/conversations');
+    return (res.conversations ?? []).map((c) => ({
+      ...c,
+      lastMessage: c.latest_message,
+      hasUnread: false,
+    }));
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('conversation_members')
@@ -161,6 +191,10 @@ export async function getMemorySignedUrl(storagePath: string): Promise<string | 
 }
 
 export async function fetchSearchHistory(userId: string): Promise<string[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ history: Array<{ query: string }> }>('/api/social/search-history');
+    return Array.from(new Set((res.history ?? []).map((r) => r.query)));
+  }
   assertSupabaseConfigured();
   const { data } = await supabase
     .from('search_history')
@@ -173,6 +207,13 @@ export async function fetchSearchHistory(userId: string): Promise<string[]> {
 
 export async function saveSearchQuery(userId: string, query: string, city?: string | null) {
   if (!query.trim()) return;
+  if (isCustomBackendConfigured) {
+    await apiFetch('/api/social/search-history', {
+      method: 'POST',
+      body: JSON.stringify({ query: query.trim().slice(0, 120) }),
+    });
+    return;
+  }
   await supabase.from('search_history').insert({
     user_id: userId,
     query: query.trim().slice(0, 120),
@@ -204,6 +245,14 @@ export async function searchPlansV2(params: {
   sort?: 'soonest' | 'closest' | 'newest' | 'most_spots' | 'best_match';
   limit?: number;
 }) {
+  if (isCustomBackendConfigured) {
+    const q = new URLSearchParams({ mode: 'social' });
+    if (params.city) q.set('city', params.city);
+    if (params.query) q.set('q', params.query);
+    if (params.limit) q.set('limit', String(params.limit));
+    const res = await apiFetch<{ plans: any[] }>(`/api/plans?${q.toString()}`);
+    return res.plans ?? [];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('search_plans_v2', {
     p_query: params.query || null,

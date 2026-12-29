@@ -1,3 +1,4 @@
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
 
 export interface DbEvent {
@@ -23,6 +24,31 @@ export interface DbEvent {
 }
 
 export async function fetchDbEvents(city?: string | null): Promise<DbEvent[]> {
+  if (isCustomBackendConfigured) {
+    const q = city?.trim() ? `?city=${encodeURIComponent(city.trim())}` : '';
+    const data = await apiFetch<{ events: any[] }>(`/api/social/events${q}`);
+    return (data.events ?? []).map((e) => ({
+      id: String(e._id ?? e.id),
+      source_id: null,
+      external_id: null,
+      title: e.title,
+      category_id: e.categoryId ?? null,
+      description: e.description ?? '',
+      starts_at: e.startsAt,
+      ends_at: e.endsAt ?? null,
+      venue_name: e.venueName,
+      area: e.area ?? null,
+      city: e.city,
+      address: e.address ?? null,
+      latitude: e.lat ?? null,
+      longitude: e.lng ?? null,
+      image_url: e.imageUrl ?? null,
+      booking_url: e.bookingUrl ?? null,
+      price_label: e.priceLabel ?? null,
+      status: e.status ?? 'upcoming',
+      created_at: e.createdAt ?? new Date().toISOString(),
+    }));
+  }
   assertSupabaseConfigured();
   let q = supabase
     .from('events')
@@ -38,6 +64,35 @@ export async function fetchDbEvents(city?: string | null): Promise<DbEvent[]> {
 }
 
 export async function fetchEventDetail(eventId: string) {
+  if (isCustomBackendConfigured) {
+    const data = await apiFetch<{ event: any; plans: any[] }>(`/api/social/events/${eventId}`);
+    return {
+      event: data.event
+        ? ({
+            id: String(data.event._id ?? data.event.id),
+            source_id: null,
+            external_id: null,
+            title: data.event.title,
+            category_id: data.event.categoryId ?? null,
+            description: data.event.description ?? '',
+            starts_at: data.event.startsAt,
+            ends_at: data.event.endsAt ?? null,
+            venue_name: data.event.venueName,
+            area: data.event.area ?? null,
+            city: data.event.city,
+            address: data.event.address ?? null,
+            latitude: data.event.lat ?? null,
+            longitude: data.event.lng ?? null,
+            image_url: data.event.imageUrl ?? null,
+            booking_url: data.event.bookingUrl ?? null,
+            price_label: data.event.priceLabel ?? null,
+            status: data.event.status ?? 'upcoming',
+            created_at: data.event.createdAt ?? new Date().toISOString(),
+          } as DbEvent)
+        : null,
+      plans: data.plans ?? [],
+    };
+  }
   assertSupabaseConfigured();
   const [evRes, plansRes] = await Promise.all([
     supabase.from('events').select('*').eq('id', eventId).maybeSingle(),
@@ -66,6 +121,40 @@ export async function adminCreateEvent(input: {
   price_label?: string;
   image_url?: string;
 }) {
+  if (isCustomBackendConfigured) {
+    const data = await apiFetch<{ event: any }>('/api/social/events', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: input.title,
+        city: input.city,
+        venueName: input.venue_name,
+        area: input.area,
+        startsAt: input.starts_at,
+        description: input.description,
+        bookingUrl: input.booking_url,
+        priceLabel: input.price_label,
+        imageUrl: input.image_url,
+      }),
+    });
+    return {
+      ...input,
+      id: String(data.event._id ?? data.event.id),
+      source_id: null,
+      external_id: null,
+      category_id: null,
+      description: input.description ?? '',
+      ends_at: null,
+      area: input.area ?? null,
+      address: null,
+      latitude: null,
+      longitude: null,
+      booking_url: input.booking_url ?? null,
+      price_label: input.price_label ?? null,
+      image_url: input.image_url ?? null,
+      status: 'upcoming' as const,
+      created_at: data.event.createdAt ?? new Date().toISOString(),
+    } as DbEvent;
+  }
   assertSupabaseConfigured();
   const { data: src } = await supabase
     .from('event_sources')
@@ -92,6 +181,13 @@ export async function adminUpdateEventStatus(
   id: string,
   status: 'upcoming' | 'cancelled' | 'expired'
 ) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/social/events/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.from('events').update({ status }).eq('id', id);
   if (error) throw error;
@@ -103,6 +199,13 @@ export async function toggleSavedItem(
   itemId: string,
   currentlySaved: boolean
 ) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ saved: boolean }>('/api/social/saved/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ itemType, itemId }),
+    });
+    return res.saved;
+  }
   assertSupabaseConfigured();
   if (currentlySaved) {
     const { error } = await supabase
@@ -123,6 +226,15 @@ export async function toggleSavedItem(
 }
 
 export async function fetchMySavedItems(userId: string) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ items: Array<{ itemType: string; itemId: string; title?: string; subtitle?: string; imageUrl?: string; metadata?: any }> }>('/api/social/saved');
+    const items = res.items ?? [];
+    return {
+      plans: items.filter((i) => i.itemType === 'plan').map((i) => ({ id: i.itemId, title: i.title ?? 'Saved plan', ...(i.metadata || {}) })),
+      events: items.filter((i) => i.itemType === 'event').map((i) => ({ id: i.itemId, title: i.title ?? 'Saved event', ...(i.metadata || {}) })) as DbEvent[],
+      people: items.filter((i) => i.itemType === 'person').map((i) => ({ id: i.itemId, full_name: i.title ?? 'Member', avatar_url: i.imageUrl ?? null })),
+    };
+  }
   assertSupabaseConfigured();
   const { data: rows, error } = await supabase
     .from('saved_items')

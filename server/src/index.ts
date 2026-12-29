@@ -19,6 +19,9 @@ import { plansRouter } from './routes/plans';
 import { messagesRouter } from './routes/messages';
 import { notificationsRouter } from './routes/notifications';
 import { mediaRouter } from './routes/media';
+import { socialRouter } from './routes/social';
+import { expensesRouter } from './routes/expenses';
+import { dateRouter } from './routes/date';
 import { attachNotificationSocket } from './services/notificationService';
 import { LOCAL_UPLOAD_DIR } from './services/mediaService';
 
@@ -55,6 +58,9 @@ export function createApp() {
   app.use('/api/messages', messagesRouter);
   app.use('/api/notifications', notificationsRouter);
   app.use('/api/media', mediaRouter);
+  app.use('/api/social', socialRouter);
+  app.use('/api/expenses', expensesRouter);
+  app.use('/api/date', dateRouter);
 
   // 3. Firewall Error Handler
   app.use(firewallErrorHandler);

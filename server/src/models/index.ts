@@ -296,6 +296,107 @@ const subscriptionSchema = new Schema(
   { timestamps: true }
 );
 
+// 10. Saved Items, Events, Expenses, Friends, Trusted Contacts & Search History
+const savedItemSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    itemType: { type: String, enum: ['plan', 'event', 'place', 'person'], required: true },
+    itemId: { type: String, required: true },
+    title: { type: String, default: null },
+    subtitle: { type: String, default: null },
+    imageUrl: { type: String, default: null },
+    metadata: { type: Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: true }
+);
+savedItemSchema.index({ userId: 1, itemType: 1, itemId: 1 }, { unique: true });
+
+const eventSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    categoryId: { type: String, default: null },
+    description: { type: String, default: '', maxlength: 2000 },
+    startsAt: { type: Date, required: true, index: true },
+    endsAt: { type: Date, default: null },
+    venueName: { type: String, required: true, trim: true },
+    area: { type: String, default: null },
+    city: { type: String, required: true, index: true },
+    address: { type: String, default: null },
+    lat: { type: Number, default: null },
+    lng: { type: Number, default: null },
+    imageUrl: { type: String, default: null },
+    bookingUrl: { type: String, default: null },
+    priceLabel: { type: String, default: null },
+    status: { type: String, enum: ['upcoming', 'cancelled', 'expired'], default: 'upcoming', index: true },
+  },
+  { timestamps: true }
+);
+
+const expenseSchema = new Schema(
+  {
+    planId: { type: Schema.Types.ObjectId, ref: 'Plan', required: true, index: true },
+    title: { type: String, required: true, trim: true, maxlength: 140 },
+    amountMinor: { type: Number, required: true, min: 1 },
+    paidBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    currency: { type: String, default: 'INR' },
+    category: { type: String, default: 'other' },
+    splitMethod: { type: String, enum: ['equal', 'exact', 'percentage'], default: 'equal' },
+    expenseDate: { type: String, required: true },
+    notes: { type: String, default: null, maxlength: 500 },
+    splits: {
+      type: [{ user_id: String, amount_minor: Number, percentage: Number }],
+      default: [],
+    },
+    receipts: {
+      type: [{ storage_path: String, mime_type: String, size_bytes: Number, uploaded_by: String, created_at: Date }],
+      default: [],
+    },
+    isDeleted: { type: Boolean, default: false, index: true },
+  },
+  { timestamps: true }
+);
+
+const settlementSchema = new Schema(
+  {
+    planId: { type: Schema.Types.ObjectId, ref: 'Plan', required: true, index: true },
+    fromUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    toUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    amountMinor: { type: Number, required: true, min: 1 },
+    currency: { type: String, default: 'INR' },
+    methodNote: { type: String, default: null },
+    status: { type: String, enum: ['pending', 'confirmed', 'disputed', 'voided'], default: 'pending' },
+  },
+  { timestamps: true }
+);
+
+const friendSchema = new Schema(
+  {
+    requesterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    addresseeId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    status: { type: String, enum: ['pending', 'accepted', 'declined'], default: 'pending' },
+  },
+  { timestamps: true }
+);
+friendSchema.index({ requesterId: 1, addresseeId: 1 }, { unique: true });
+
+const trustedContactSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    phone: { type: String, required: true, trim: true, maxlength: 30 },
+    email: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+const searchHistorySchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    query: { type: String, required: true, trim: true, maxlength: 120 },
+  },
+  { timestamps: true }
+);
+
 export const UserModel = mongoose.model('User', userSchema);
 export const SessionModel = mongoose.model('Session', sessionSchema);
 export const OtpTokenModel = mongoose.model('OtpToken', otpTokenSchema);
@@ -312,6 +413,13 @@ export const NotificationPrefModel = mongoose.model('NotificationPref', notifica
 export const UserBlockModel = mongoose.model('UserBlock', userBlockSchema);
 export const SafetyReportModel = mongoose.model('SafetyReport', safetyReportSchema);
 export const SubscriptionModel = mongoose.model('Subscription', subscriptionSchema);
+export const SavedItemModel = mongoose.model('SavedItem', savedItemSchema);
+export const EventModel = mongoose.model('Event', eventSchema);
+export const ExpenseModel = mongoose.model('Expense', expenseSchema);
+export const SettlementModel = mongoose.model('Settlement', settlementSchema);
+export const FriendModel = mongoose.model('Friend', friendSchema);
+export const TrustedContactModel = mongoose.model('TrustedContact', trustedContactSchema);
+export const SearchHistoryModel = mongoose.model('SearchHistory', searchHistorySchema);
 
 export type UserDoc = InferSchemaType<typeof userSchema>;
 export type ProfileDoc = InferSchemaType<typeof profileSchema>;

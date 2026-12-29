@@ -211,7 +211,7 @@ export async function uploadChatVoiceMessage(
       'Voice message must be smaller than 8 MB.'
     );
     const data = await apiFetch<{ message: Record<string, any> }>(
-      `/api/messages/conversations/${conversationId}`,
+      `/api/messages/conversations/${conversationId}/messages`,
       {
         method: 'POST',
         body: JSON.stringify({

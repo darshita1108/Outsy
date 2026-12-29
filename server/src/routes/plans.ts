@@ -425,3 +425,61 @@ plansRouter.post('/:id/respond', writeRateLimiter, async (req, res, next) => {
     return next(err);
   }
 });
+
+plansRouter.patch('/requests/:requestId', writeRateLimiter, async (req, res, next) => {
+  try {
+    const decision = req.body?.status;
+    if (!['accepted', 'declined'].includes(decision)) {
+      return res.status(400).json({ error: 'Invalid status.' });
+    }
+    const membership = await PlanMembershipModel.findById(req.params.requestId);
+    if (!membership) return res.status(404).json({ error: 'Join request not found.' });
+
+    const plan = await PlanModel.findById(membership.planId);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can respond to requests.' });
+    }
+
+    if (decision === 'accepted' && membership.status !== 'accepted') {
+      const updated = await PlanModel.findOneAndUpdate(
+        { _id: plan._id, $expr: { $lt: ['$acceptedCount', '$maxParticipants'] } },
+        { $inc: { acceptedCount: 1 } },
+        { new: true }
+      );
+      if (!updated) return res.status(409).json({ error: 'This plan is already full.' });
+      if (updated.acceptedCount >= updated.maxParticipants) {
+        updated.status = 'closed';
+        await updated.save();
+      }
+      await ConversationModel.findOneAndUpdate(
+        { pairKey: `plan_group:${String(plan._id)}` },
+        {
+          $setOnInsert: { type: 'plan_group', mode: 'social', planId: plan._id },
+          $addToSet: { participantIds: { $each: [plan.hostId, membership.userId] } },
+        },
+        { upsert: true }
+      );
+    }
+
+    membership.status = decision;
+    membership.respondedAt = new Date();
+    await membership.save();
+
+    await dispatchNotification({
+      userId: String(membership.userId),
+      type: decision === 'accepted' ? 'request_accepted' : 'request_declined',
+      title: decision === 'accepted' ? 'You’re in!' : 'Request update',
+      body:
+        decision === 'accepted'
+          ? `Your request for "${plan.title}" was accepted!`
+          : `Your request for "${plan.title}" was declined.`,
+      entityType: 'plan',
+      entityId: String(plan._id),
+    });
+
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});

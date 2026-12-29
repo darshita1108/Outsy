@@ -178,7 +178,7 @@ export async function sendDateMessageLive(params: {
 }) {
   if (isCustomBackendConfigured) {
     const res = await apiFetch<{ message: any }>(
-      `/api/messages/conversations/${params.conversationId}`,
+      `/api/messages/conversations/${params.conversationId}/messages`,
       {
         method: 'POST',
         body: JSON.stringify({ body: params.body.trim(), messageType: 'text' }),

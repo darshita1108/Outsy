@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAuth, writeRateLimiter } from '../middleware/firewall';
-import { serializePlan } from '../lib/serializers';
+import { serializePlan, serializePublicProfile } from '../lib/serializers';
 import {
   ConversationModel,
   DateInterestModel,
   PlanMembershipModel,
   PlanModel,
+  ProfileModel,
   UserBlockModel,
 } from '../models';
 import { dispatchNotification } from '../services/notificationService';
@@ -50,6 +51,99 @@ plansRouter.get('/', async (req, res, next) => {
       plans: plans.map((p) =>
         serializePlan(p as any, String(p.hostId) === req.auth!.userId || acceptedSet.has(String(p._id)))
       ),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.get('/mine/buckets', async (req, res, next) => {
+  try {
+    const uid = req.auth!.userId;
+    const [hosted, memberships] = await Promise.all([
+      PlanModel.find({ hostId: uid }).sort({ startsAt: 1 }).lean(),
+      PlanMembershipModel.find({ userId: uid }).lean(),
+    ]);
+    const membershipPlanIds = memberships.map((m) => m.planId);
+    const relatedPlans = await PlanModel.find({ _id: { $in: membershipPlanIds } }).lean();
+    const planMap = new Map(relatedPlans.map((p) => [String(p._id), p]));
+
+    const joinedByMe = memberships
+      .filter((m) => m.status === 'accepted' && m.role !== 'host')
+      .map((m) => planMap.get(String(m.planId)))
+      .filter(Boolean)
+      .map((p) => serializePlan(p as any, true));
+
+    const pendingRequests = memberships
+      .filter((m) => m.status === 'pending')
+      .map((m) => ({
+        id: String(m._id),
+        plan_id: String(m.planId),
+        status: m.status,
+        note: m.message,
+        plan: planMap.get(String(m.planId))
+          ? serializePlan(planMap.get(String(m.planId)) as any, false)
+          : null,
+      }));
+
+    const saved = memberships
+      .filter((m) => m.status === 'interested')
+      .map((m) => planMap.get(String(m.planId)))
+      .filter(Boolean)
+      .map((p) => serializePlan(p as any, false));
+
+    const createdByMe = hosted.map((p) => serializePlan(p as any, true));
+    const allMine = [...createdByMe, ...joinedByMe];
+    const now = Date.now();
+
+    return res.json({
+      createdByMe,
+      joinedByMe,
+      upcoming: allMine.filter(
+        (p) => (p.status === 'open' || p.status === 'closed') && new Date(p.startsAt).getTime() >= now - 3 * 3600_000
+      ),
+      pendingRequests,
+      completed: allMine.filter((p) => p.status === 'completed'),
+      cancelled: allMine.filter((p) => p.status === 'cancelled'),
+      saved,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.get('/:id/requests', async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id).lean();
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can view join requests.' });
+    }
+
+    const reqs = await PlanMembershipModel.find({
+      planId: plan._id,
+      role: 'guest',
+      status: { $in: ['pending', 'accepted', 'declined'] },
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const profiles = await ProfileModel.find({
+      userId: { $in: reqs.map((r) => r.userId) },
+    }).lean();
+    const profMap = new Map(profiles.map((p) => [String(p.userId), serializePublicProfile(p as any)]));
+
+    return res.json({
+      requests: reqs.map((r) => ({
+        id: String(r._id),
+        planId: String(r.planId),
+        userId: String(r.userId),
+        status: r.status,
+        note: r.message,
+        voiceNoteUrl: r.voiceNoteUrl,
+        createdAt: r.createdAt,
+        profile: profMap.get(String(r.userId)) ?? null,
+      })),
     });
   } catch (err) {
     return next(err);

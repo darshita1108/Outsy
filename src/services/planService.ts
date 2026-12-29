@@ -1,4 +1,5 @@
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import type {
   GroupSizePref,
   JoinMode,
@@ -31,6 +32,34 @@ export interface SearchPlansParams {
 }
 
 export async function searchPlans(params: SearchPlansParams): Promise<PlanSearchRow[]> {
+  if (isCustomBackendConfigured) {
+    const qs = new URLSearchParams({ mode: 'social' });
+    if (params.city) qs.set('city', params.city);
+    const res = await apiFetch<{ plans: any[] }>(`/api/plans?${qs.toString()}`);
+    return (res.plans ?? []).map((p) => ({
+      id: p.id,
+      host_id: p.hostId,
+      title: p.title,
+      description: p.description,
+      category_id: p.categorySlug,
+      category_slug: p.categorySlug,
+      category_name: p.categoryName,
+      city: p.city,
+      area: p.area,
+      venue_name: p.venueName || p.area,
+      starts_at: p.startsAt,
+      ends_at: p.endsAt,
+      max_participants: p.maxParticipants,
+      current_participants: p.acceptedCount,
+      available_spots: p.availableSpots,
+      status: p.status,
+      budget_range_label: p.budgetLabel,
+      estimated_budget_minor: p.estimatedBudgetMinor,
+      currency: p.currency,
+      cover_image_url: p.coverImageUrl,
+      gallery_urls: p.galleryUrls ?? [],
+    })) as unknown as PlanSearchRow[];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('search_plans', {
     p_query: params.query || null,
@@ -188,6 +217,13 @@ export async function fetchJoinRequests(planId: string): Promise<PlanJoinRequest
 }
 
 export async function joinOrRequestPlan(planId: string, note?: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/plans/${planId}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'request_join', message: note ?? undefined }),
+    });
+    return { outcome: 'requested' as const, request_id: `${planId}:pending` };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('join_plan_atomic', {
     p_plan_id: planId,
@@ -248,6 +284,13 @@ export async function completePlan(planId: string) {
 }
 
 export async function toggleSavePlan(userId: string, planId: string, currentlySaved: boolean) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/plans/${planId}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action: currentlySaved ? 'withdraw' : 'interested' }),
+    });
+    return !currentlySaved;
+  }
   assertSupabaseConfigured();
   if (currentlySaved) {
     const { error } = await supabase
@@ -281,6 +324,17 @@ export async function inviteFriendToPlan(
 }
 
 export async function fetchMyPlansBuckets(userId: string) {
+  if (isCustomBackendConfigured) {
+    return apiFetch<{
+      createdByMe: any[];
+      joinedByMe: any[];
+      upcoming: any[];
+      pendingRequests: any[];
+      completed: any[];
+      cancelled: any[];
+      saved: any[];
+    }>('/api/plans/mine/buckets');
+  }
   assertSupabaseConfigured();
   const [hostedRes, participatingRes, requestsRes, savedRes] = await Promise.all([
     supabase

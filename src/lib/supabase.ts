@@ -7,13 +7,16 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 export const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
+const hasRealSupabaseCredentials = Boolean(
+  SUPABASE_URL &&
+    SUPABASE_ANON_KEY &&
+    SUPABASE_URL.startsWith('https://') &&
+    !SUPABASE_URL.includes('YOUR_PROJECT_REF') &&
+    !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY')
+);
+
 export const isSupabaseConfigured = Boolean(
-  process.env.EXPO_PUBLIC_API_URL?.trim() ||
-    (SUPABASE_URL &&
-      SUPABASE_ANON_KEY &&
-      SUPABASE_URL.startsWith('https://') &&
-      !SUPABASE_URL.includes('YOUR_PROJECT_REF') &&
-      !SUPABASE_ANON_KEY.includes('YOUR_SUPABASE_ANON_KEY'))
+  process.env.EXPO_PUBLIC_API_URL?.trim() || hasRealSupabaseCredentials
 );
 
 const secureStorageAdapter = {
@@ -40,14 +43,14 @@ const secureStorageAdapter = {
 };
 
 export const supabase: SupabaseClient = createClient(
-  isSupabaseConfigured ? SUPABASE_URL : 'https://unconfigured.outsy.invalid',
-  isSupabaseConfigured ? SUPABASE_ANON_KEY : 'unconfigured-anon-key',
+  hasRealSupabaseCredentials ? SUPABASE_URL : 'https://unconfigured.outsy.invalid',
+  hasRealSupabaseCredentials ? SUPABASE_ANON_KEY : 'unconfigured-anon-key',
   {
     auth: {
       storage: secureStorageAdapter,
-      autoRefreshToken: true,
-      persistSession: isSupabaseConfigured,
-      detectSessionInUrl: Platform.OS === 'web',
+      autoRefreshToken: hasRealSupabaseCredentials,
+      persistSession: hasRealSupabaseCredentials,
+      detectSessionInUrl: Platform.OS === 'web' && hasRealSupabaseCredentials,
     },
   }
 );

@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 import { assertSupabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase';
 import {
+  API_BASE_URL,
   apiFetch,
   clearApiTokens,
   isCustomBackendConfigured,
@@ -187,7 +188,11 @@ export async function signInWithGoogle() {
     if (!clientId) {
       throw new Error('Google Sign-In client ID (EXPO_PUBLIC_GOOGLE_CLIENT_ID) is not configured yet.');
     }
-    const redirectTo = getAuthRedirectUrl();
+    const appReturnUrl = getAuthRedirectUrl();
+    const redirectTo =
+      Platform.OS === 'web'
+        ? appReturnUrl
+        : `${API_BASE_URL}/api/auth/google/callback`;
     const authUrl =
       'https://accounts.google.com/o/oauth2/v2/auth?' +
       new URLSearchParams({
@@ -196,6 +201,7 @@ export async function signInWithGoogle() {
         response_type: 'token',
         scope: 'openid email profile',
         prompt: 'select_account',
+        ...(Platform.OS !== 'web' ? { state: appReturnUrl } : {}),
       }).toString();
 
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -203,7 +209,7 @@ export async function signInWithGoogle() {
       return { url: authUrl, completed: false };
     }
 
-    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectTo);
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, appReturnUrl);
     if (result.type === 'cancel' || result.type === 'dismiss') {
       return { url: authUrl, completed: false };
     }

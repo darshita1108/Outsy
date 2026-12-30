@@ -606,3 +606,30 @@ authRouter.post('/reset-password', authRateLimiter, async (req, res, next) => {
     return next(err);
   }
 });
+
+// HTTPS OAuth callback bridge for mobile (Expo Go exp:// & standalone outsy://)
+authRouter.get('/google/callback', (_req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>OUTSY Sign-In</title></head>
+<body style="font-family:-apple-system,system-ui,sans-serif;background:#FAF6F1;color:#242120;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
+  <div style="text-align:center;padding:24px">
+    <h2>Completing OUTSY sign-in…</h2>
+    <p id="msg">Returning to the app…</p>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash || '';
+      var params = new URLSearchParams(hash.replace(/^#/, ''));
+      var state = params.get('state') || new URLSearchParams(window.location.search).get('state') || 'outsy://auth/callback';
+      var allowed = /^(exp|exps|outsy):\\/\\//i.test(state) || /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)/i.test(state);
+      var target = allowed ? state : 'outsy://auth/callback';
+      var sep = target.indexOf('#') === -1 ? '#' : '&';
+      var dest = target + (hash ? sep + hash.replace(/^#/, '') : window.location.search);
+      window.location.replace(dest);
+    })();
+  </script>
+</body>
+</html>`);
+});

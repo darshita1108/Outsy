@@ -609,14 +609,19 @@ authRouter.post('/reset-password', authRateLimiter, async (req, res, next) => {
 
 // HTTPS OAuth callback bridge for mobile (Expo Go exp:// & standalone outsy://)
 authRouter.get('/google/callback', (_req, res) => {
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+  );
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(`<!DOCTYPE html>
 <html>
-<head><meta charset="utf-8"><title>OUTSY Sign-In</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OUTSY Sign-In</title></head>
 <body style="font-family:-apple-system,system-ui,sans-serif;background:#FAF6F1;color:#242120;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
-  <div style="text-align:center;padding:24px">
-    <h2>Completing OUTSY sign-in…</h2>
-    <p id="msg">Returning to the app…</p>
+  <div style="text-align:center;padding:24px;max-width:360px">
+    <h2 style="margin-bottom:8px">Completing OUTSY sign-in…</h2>
+    <p id="msg" style="color:#6E6762;margin-bottom:20px">Returning to the app…</p>
+    <a id="openBtn" href="#" style="display:inline-block;background:#E86A33;color:#fff;text-decoration:none;padding:12px 24px;border-radius:999px;font-weight:600">Open OUTSY App →</a>
   </div>
   <script>
     (function () {
@@ -627,6 +632,8 @@ authRouter.get('/google/callback', (_req, res) => {
       var target = allowed ? state : 'outsy://auth/callback';
       var sep = target.indexOf('#') === -1 ? '#' : '&';
       var dest = target + (hash ? sep + hash.replace(/^#/, '') : window.location.search);
+      var btn = document.getElementById('openBtn');
+      if (btn) btn.href = dest;
       window.location.replace(dest);
     })();
   </script>

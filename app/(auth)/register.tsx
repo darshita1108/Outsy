@@ -22,10 +22,12 @@ import {
 } from '../../src/components/ui';
 import {
   fetchAuthProviderStatus,
+  fetchMyProfileAndRole,
   sendPhoneOtp,
   signInWithGoogle,
   signUpWithEmail,
 } from '../../src/services/authService';
+import { useAuthStore } from '../../src/store/authStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, passwordSchema, phoneSchema } from '../../src/lib/validation';
 import { isSupabaseConfigured, normalizeError } from '../../src/lib/supabase';
@@ -45,6 +47,27 @@ export default function RegisterScreen() {
   const router = useRouter();
   const theme = useTheme();
   const updateProfileLocal = useOutseeStore((s) => s.updateProfileLocal);
+  const { setSession, setProfile, setAdminRole } = useAuthStore();
+
+  const completeAuthSession = async (session: any) => {
+    if (!session?.user?.id) {
+      router.replace('/');
+      return;
+    }
+    setSession(session);
+    try {
+      const { profile, adminRole } = await fetchMyProfileAndRole(session.user.id);
+      setProfile(profile);
+      setAdminRole(adminRole);
+      if (profile && !profile.onboarding_completed) {
+        router.replace('/onboarding');
+      } else {
+        router.replace('/(tabs)/explore');
+      }
+    } catch {
+      router.replace('/(tabs)/explore');
+    }
+  };
 
   const [method, setMethod] = useState<'email' | 'phone'>('email');
   const [fullName, setFullName] = useState('');
@@ -76,7 +99,7 @@ export default function RegisterScreen() {
     try {
       const res = await signInWithGoogle();
       if (res && 'completed' in res && res.completed) {
-        router.replace('/');
+        await completeAuthSession((res as any).session);
       }
     } catch (e) {
       setError(normalizeError(e));
@@ -136,7 +159,7 @@ export default function RegisterScreen() {
       const data = await signUpWithEmail(eRes.data, password, fullName.trim());
       updateProfileLocal({ fullName: fullName.trim() });
       if (data.session) {
-        router.replace('/onboarding');
+        await completeAuthSession(data.session);
       } else {
         setSuccessMsg(
           'Account created! Open the confirmation link sent to your email inbox, then sign in.'

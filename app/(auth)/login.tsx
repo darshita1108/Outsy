@@ -25,10 +25,12 @@ import {
 } from '../../src/components/ui';
 import {
   fetchAuthProviderStatus,
+  fetchMyProfileAndRole,
   sendPhoneOtp,
   signInWithEmail,
   signInWithGoogle,
 } from '../../src/services/authService';
+import { useAuthStore } from '../../src/store/authStore';
 import { useDemoStore } from '../../src/store/demoStore';
 import { useOutseeStore } from '../../src/store/outseeStore';
 import { emailSchema, phoneSchema } from '../../src/lib/validation';
@@ -174,6 +176,28 @@ export default function LoginScreen() {
   });
   const phoneEnabled = providersQuery.data?.phone ?? false;
 
+  const { setSession, setProfile, setAdminRole } = useAuthStore();
+
+  const completeLoginSession = async (session: any) => {
+    if (!session?.user?.id) {
+      router.replace('/');
+      return;
+    }
+    setSession(session);
+    try {
+      const { profile, adminRole } = await fetchMyProfileAndRole(session.user.id);
+      setProfile(profile);
+      setAdminRole(adminRole);
+      if (profile && !profile.onboarding_completed) {
+        router.replace('/onboarding');
+      } else {
+        router.replace('/(tabs)/explore');
+      }
+    } catch {
+      router.replace('/(tabs)/explore');
+    }
+  };
+
   const handleEmailLogin = async () => {
     setError(null);
     setSuccessMsg(null);
@@ -192,8 +216,8 @@ export default function LoginScreen() {
     }
     setLoading(true);
     try {
-      await signInWithEmail(parsedEmail.data, password);
-      router.replace('/');
+      const res = await signInWithEmail(parsedEmail.data, password);
+      await completeLoginSession(res?.session);
     } catch (e) {
       setError(normalizeError(e));
     } finally {
@@ -236,7 +260,7 @@ export default function LoginScreen() {
     try {
       const res = await signInWithGoogle();
       if (res && 'completed' in res && res.completed) {
-        router.replace('/');
+        await completeLoginSession((res as any).session);
       }
     } catch (e) {
       setError(normalizeError(e));

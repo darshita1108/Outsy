@@ -220,8 +220,8 @@ export async function signInWithGoogle() {
       if (!accessToken) {
         throw new Error('Google sign-in did not return an access token.');
       }
-      await completeGoogleTokenLogin(accessToken);
-      return { url: authUrl, completed: true };
+      const data = await completeGoogleTokenLogin(accessToken);
+      return { url: authUrl, completed: true, session: data.session };
     }
     return { url: authUrl, completed: false };
   }

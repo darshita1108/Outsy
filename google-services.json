@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "857843977932",
+    "project_id": "outsy-89269",
+    "storage_bucket": "outsy-89269.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:857843977932:android:6fd310a5eccc446276bc69",
+        "android_client_info": {
+          "package_name": "com.outsy.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEx53J_PSC8u1NP5Ky0Yw--H3_rhNdVBQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,3 +1,4 @@
+import { API_BASE_URL, apiFetch, getAccessToken, isCustomBackendConfigured } from '../lib/apiClient';
 import { assertSupabaseConfigured, supabase } from '../lib/supabase';
 
 export interface DateProfile {
@@ -73,6 +74,25 @@ export interface DateInvitation {
 }
 
 export async function fetchMyDateProfile(userId: string): Promise<DateProfile | null> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ preferences: any }>('/api/date/preferences');
+    if (!res.preferences) return null;
+    return {
+      user_id: userId,
+      display_name: 'Member',
+      bio: '',
+      intentions: res.preferences.datingIntentions?.[0] ?? null,
+      photos: [],
+      prompts: res.preferences.prompts ?? [],
+      interests: res.preferences.preferredActivities ?? [],
+      height_cm: null,
+      drinking: null,
+      smoking: null,
+      is_active: res.preferences.dateModeStatus === 'active',
+      is_paused: res.preferences.dateModeStatus === 'paused',
+      is_hidden: false,
+    };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('date_profiles')
@@ -102,6 +122,30 @@ export async function uploadDatePhoto(
   uri: string,
   mimeType = 'image/jpeg'
 ): Promise<string> {
+  if (isCustomBackendConfigured) {
+    const ext = mimeType === 'image/png' ? 'png' : 'jpg';
+    const res = await fetch(uri);
+    const blob = await res.blob();
+    if (blob.size > 5 * 1024 * 1024) throw new Error('Photo must be smaller than 5 MB.');
+    const signed = await apiFetch<{ mode: 's3' | 'local'; uploadUrl: string; publicUrl: string }>(
+      '/api/media/signed-url',
+      {
+        method: 'POST',
+        body: JSON.stringify({ folder: 'avatars', contentType: mimeType, ext }),
+      }
+    );
+    const targetUrl = signed.uploadUrl.startsWith('/') ? `${API_BASE_URL}${signed.uploadUrl}` : signed.uploadUrl;
+    const token = signed.mode === 'local' ? await getAccessToken() : null;
+    await fetch(targetUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': mimeType,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: blob,
+    });
+    return signed.publicUrl.startsWith('/') ? `${API_BASE_URL}${signed.publicUrl}` : signed.publicUrl;
+  }
   assertSupabaseConfigured();
   const ext = mimeType === 'image/png' ? 'png' : 'jpg';
   const filePath = `${userId}/date-${Date.now()}.${ext}`;
@@ -117,6 +161,19 @@ export async function uploadDatePhoto(
 }
 
 export async function fetchDatePreferences(userId: string): Promise<DatePreferences | null> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ preferences: any }>('/api/date/preferences');
+    const p = res.preferences;
+    if (!p) return null;
+    return {
+      user_id: userId,
+      interested_in: p.interestedIn ?? ['everyone'],
+      min_age: p.preferredMinAge ?? 21,
+      max_age: p.preferredMaxAge ?? 35,
+      max_distance_km: p.preferredDistanceKm ?? 25,
+      preferred_intentions: p.datingIntentions ?? [],
+    };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('date_preferences')
@@ -131,6 +188,27 @@ export async function upsertDatePreferences(
   userId: string,
   prefs: Partial<Omit<DatePreferences, 'user_id'>>
 ): Promise<DatePreferences> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ preferences: any }>('/api/date/preferences', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(prefs.interested_in ? { interestedIn: prefs.interested_in } : {}),
+        ...(prefs.min_age != null ? { preferredMinAge: prefs.min_age } : {}),
+        ...(prefs.max_age != null ? { preferredMaxAge: prefs.max_age } : {}),
+        ...(prefs.max_distance_km != null ? { preferredDistanceKm: prefs.max_distance_km } : {}),
+        ...(prefs.preferred_intentions ? { datingIntentions: prefs.preferred_intentions } : {}),
+      }),
+    });
+    const p = res.preferences ?? {};
+    return {
+      user_id: userId,
+      interested_in: p.interestedIn ?? ['everyone'],
+      min_age: p.preferredMinAge ?? 21,
+      max_age: p.preferredMaxAge ?? 35,
+      max_distance_km: p.preferredDistanceKm ?? 25,
+      preferred_intentions: p.datingIntentions ?? [],
+    };
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('date_preferences')
@@ -142,6 +220,10 @@ export async function upsertDatePreferences(
 }
 
 export async function discoverDateCandidates(limit = 20): Promise<DateDiscoveryCandidate[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ candidates: DateDiscoveryCandidate[] }>('/api/date/discovery');
+    return (res.candidates ?? []).slice(0, limit);
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase.rpc('discover_date_profiles', { p_limit: limit });
   if (error) throw error;
@@ -194,6 +276,10 @@ export async function fetchIncomingLikes(userId: string) {
 }
 
 export async function fetchDateMatches(userId: string): Promise<DateMatchRow[]> {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ matches: DateMatchRow[] }>('/api/date/matches');
+    return res.matches ?? [];
+  }
   assertSupabaseConfigured();
   const { data: matches, error } = await supabase
     .from('date_matches')

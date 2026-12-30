@@ -28,6 +28,7 @@ import {
   Screen,
 } from '../../src/components/ui';
 import { DatePicker, TimePicker } from '../../src/components/DateTimeField';
+import { API_BASE_URL, apiFetch, getAccessToken, isCustomBackendConfigured } from '../../src/lib/apiClient';
 import { CityPicker } from '../../src/components/LocationPicker';
 import { AgeRangeSlider } from '../../src/components/AgeRangeSlider';
 import {
@@ -624,14 +625,39 @@ export default function CreatePlanScreen() {
           try {
             const resp = await fetch(form.coverImageUri);
             const blob = await resp.blob();
-            const path = `${user.id}/plan-${created.id}-${Date.now()}.jpg`;
-            const { error: upErr } = await supabase.storage
-              .from('avatars')
-              .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
-            if (!upErr) {
-              const pub = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
-              await supabase.from('plans').update({ cover_image_url: pub }).eq('id', created.id);
-              canonicalPlan.cover_image_url = pub;
+            if (isCustomBackendConfigured) {
+              const mime = blob.type || 'image/jpeg';
+              const ext = mime === 'image/png' ? 'png' : 'jpg';
+              const signed = await apiFetch<{ mode: 's3' | 'local'; uploadUrl: string; publicUrl: string }>(
+                '/api/media/signed-url',
+                {
+                  method: 'POST',
+                  body: JSON.stringify({ folder: 'plans', contentType: mime, ext }),
+                }
+              );
+              const targetUrl = signed.uploadUrl.startsWith('/') ? `${API_BASE_URL}${signed.uploadUrl}` : signed.uploadUrl;
+              const token = signed.mode === 'local' ? await getAccessToken() : null;
+              await fetch(targetUrl, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': mime,
+                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: blob,
+              });
+              canonicalPlan.cover_image_url = signed.publicUrl.startsWith('/')
+                ? `${API_BASE_URL}${signed.publicUrl}`
+                : signed.publicUrl;
+            } else {
+              const path = `${user.id}/plan-${created.id}-${Date.now()}.jpg`;
+              const { error: upErr } = await supabase.storage
+                .from('avatars')
+                .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+              if (!upErr) {
+                const pub = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+                await supabase.from('plans').update({ cover_image_url: pub }).eq('id', created.id);
+                canonicalPlan.cover_image_url = pub;
+              }
             }
           } catch {
             // Keep default category photo safely

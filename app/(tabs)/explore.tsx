@@ -37,6 +37,7 @@ import { ModeSwitcherPill } from '../../src/components/ModeSwitcher';
 import { OutsyPlusHeaderPill } from '../../src/components/OutsyPlusEntry';
 import { OutsyBrandLockup } from '../../src/components/BrandMark';
 import { toLocalDateString } from '../../src/lib/validation';
+import { apiFetch, isCustomBackendConfigured } from '../../src/lib/apiClient';
 import { isSupabaseConfigured, supabase } from '../../src/lib/supabase';
 import { resolveImageSource } from '../../src/lib/imageSource';
 import { parseLocalDate } from '../../src/lib/validation';
@@ -262,6 +263,10 @@ export default function DiscoverScreen() {
     queryKey: ['saved-ids', user?.id],
     queryFn: async () => {
       if (!user) return new Set<string>();
+      if (isCustomBackendConfigured) {
+        const res = await apiFetch<{ items: Array<{ itemType: string; itemId: string }> }>('/api/social/saved');
+        return new Set<string>((res.items ?? []).filter((i) => i.itemType === 'plan').map((i) => i.itemId));
+      }
       const { data } = await supabase.from('saved_plans').select('plan_id').eq('user_id', user.id);
       return new Set<string>((data ?? []).map((r: { plan_id: string }) => r.plan_id));
     },

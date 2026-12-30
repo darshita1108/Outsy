@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -69,6 +71,100 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Smooth entrance, ambient hero motion, mode switch, and error shake animations
+  const heroScale = useRef(new Animated.Value(1)).current;
+  const brandOpacity = useRef(new Animated.Value(0)).current;
+  const brandY = useRef(new Animated.Value(16)).current;
+  const cardOpacity = useRef(new Animated.Value(0)).current;
+  const cardY = useRef(new Animated.Value(28)).current;
+  const cardScale = useRef(new Animated.Value(0.97)).current;
+  const modeAnim = useRef(new Animated.Value(1)).current;
+  const errorShake = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(brandOpacity, {
+        toValue: 1,
+        duration: 460,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(brandY, {
+        toValue: 0,
+        duration: 460,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.delay(110),
+        Animated.parallel([
+          Animated.timing(cardOpacity, {
+            toValue: 1,
+            duration: 440,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+          Animated.spring(cardY, {
+            toValue: 0,
+            damping: 18,
+            stiffness: 150,
+            useNativeDriver: true,
+          }),
+          Animated.spring(cardScale, {
+            toValue: 1,
+            damping: 18,
+            stiffness: 160,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+    ]).start();
+
+    const kenBurns = Animated.loop(
+      Animated.sequence([
+        Animated.timing(heroScale, {
+          toValue: 1.07,
+          duration: 11000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(heroScale, {
+          toValue: 1,
+          duration: 11000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    kenBurns.start();
+    return () => kenBurns.stop();
+  }, [brandOpacity, brandY, cardOpacity, cardScale, cardY, heroScale]);
+
+  useEffect(() => {
+    if (!error) return;
+    errorShake.setValue(0);
+    Animated.sequence([
+      Animated.timing(errorShake, { toValue: -7, duration: 55, useNativeDriver: true }),
+      Animated.timing(errorShake, { toValue: 7, duration: 55, useNativeDriver: true }),
+      Animated.timing(errorShake, { toValue: -5, duration: 50, useNativeDriver: true }),
+      Animated.timing(errorShake, { toValue: 5, duration: 50, useNativeDriver: true }),
+      Animated.timing(errorShake, { toValue: 0, duration: 45, useNativeDriver: true }),
+    ]).start();
+  }, [error, errorShake]);
+
+  const handleModeChange = (nextMode: 'email' | 'phone') => {
+    setMode(nextMode);
+    setError(null);
+    setSuccessMsg(null);
+    modeAnim.setValue(0);
+    Animated.timing(modeAnim, {
+      toValue: 1,
+      duration: 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  };
 
   const providersQuery = useQuery({
     queryKey: ['auth-providers'],
@@ -150,7 +246,16 @@ export default function LoginScreen() {
   };
 
   const formCard = (
-    <Card style={[styles.authCard, { backgroundColor: theme.glass, borderColor: theme.glassBorder }, isWide && { flex: 1, maxWidth: 440 }]}>
+    <Animated.View
+      style={[
+        isWide && { flex: 1, maxWidth: 440 },
+        {
+          opacity: cardOpacity,
+          transform: [{ translateY: cardY }, { scale: cardScale }],
+        },
+      ]}
+    >
+      <Card style={[styles.authCard, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}>
       <View style={{ gap: 4 }}>
         <Text style={[typography.h1, { color: theme.text }]}>Welcome back</Text>
         <Text style={[typography.body, { color: theme.textMuted }]}>
@@ -184,16 +289,27 @@ export default function LoginScreen() {
             { key: 'phone', label: 'Phone' },
           ]}
           value={mode}
-          onChange={(m) => {
-            setMode(m);
-            setError(null);
-            setSuccessMsg(null);
-          }}
+          onChange={handleModeChange}
         />
       ) : null}
 
       {mode === 'email' ? (
-        <View style={styles.form}>
+        <Animated.View
+          style={[
+            styles.form,
+            {
+              opacity: modeAnim,
+              transform: [
+                {
+                  translateY: modeAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [8, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           <Input
             label="Email address"
             placeholder="you@example.com"
@@ -228,22 +344,43 @@ export default function LoginScreen() {
             Forgot password?
           </Link>
           {error ? (
-            <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
+            <Animated.View
+              style={[
+                styles.banner,
+                { backgroundColor: theme.errorSoft, borderColor: theme.error },
+                { transform: [{ translateX: errorShake }] },
+              ]}
+            >
               <Ionicons name="alert-circle-outline" size={16} color={theme.error} />
               <Text style={[typography.caption, { color: theme.error, flex: 1 }]}>{error}</Text>
-            </View>
+            </Animated.View>
           ) : null}
           <Button title="Log in" onPress={handleEmailLogin} loading={loading} size="lg" />
-        </View>
+        </Animated.View>
       ) : null}
 
       {mode === 'phone' ? (
-        <View style={styles.form}>
+        <Animated.View
+          style={[
+            styles.form,
+            {
+              opacity: modeAnim,
+              transform: [
+                {
+                  translateY: modeAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [8, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
           {!phoneEnabled ? (
             <View style={[styles.banner, { backgroundColor: theme.infoSoft, borderColor: theme.border }]}>
               <Ionicons name="information-circle-outline" size={16} color={theme.info} />
               <Text style={[typography.caption, { color: theme.info, flex: 1 }]}>
-                Phone SMS is not enabled yet. Enable Twilio/MSG91 in Supabase Auth → Providers → Phone, or switch to Email above.
+                Live SMS OTP requires Twilio Verify on the server, or sign in with Email / Google above.
               </Text>
             </View>
           ) : null}
@@ -256,13 +393,19 @@ export default function LoginScreen() {
             hint="We'll text you a 6-digit verification code."
           />
           {error ? (
-            <View style={[styles.banner, { backgroundColor: theme.errorSoft, borderColor: theme.error }]}>
+            <Animated.View
+              style={[
+                styles.banner,
+                { backgroundColor: theme.errorSoft, borderColor: theme.error },
+                { transform: [{ translateX: errorShake }] },
+              ]}
+            >
               <Ionicons name="alert-circle-outline" size={16} color={theme.error} />
               <Text style={[typography.caption, { color: theme.error, flex: 1 }]}>{error}</Text>
-            </View>
+            </Animated.View>
           ) : null}
           <Button title="Send SMS OTP" onPress={handlePhoneLogin} loading={loading} size="lg" />
-        </View>
+        </Animated.View>
       ) : null}
 
       <View style={styles.footerRow}>
@@ -271,16 +414,20 @@ export default function LoginScreen() {
           Get Started →
         </Link>
       </View>
-    </Card>
+      </Card>
+    </Animated.View>
   );
 
   // Mobile: full-bleed rooftop background image with wordmark over twilight sky & floating ivory form card
   if (!isWide) {
     return (
       <View style={styles.mobileBgRoot}>
-        <Image
+        <Animated.Image
           source={WELCOME_HERO}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
+          style={[
+            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+            { transform: [{ scale: heroScale }] },
+          ]}
           resizeMode="cover"
         />
         <View style={styles.mobileOverlay} pointerEvents="none" />
@@ -305,12 +452,17 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
 
-              <View style={styles.mobileBrand}>
+              <Animated.View
+                style={[
+                  styles.mobileBrand,
+                  { opacity: brandOpacity, transform: [{ translateY: brandY }] },
+                ]}
+              >
                 <OutsyBrandLockup size="lg" lightText />
                 <Text style={styles.mobileTagline}>
                   Discover amazing plans and the people behind them.
                 </Text>
-              </View>
+              </Animated.View>
 
               <ConfigBanner />
               {formCard}
@@ -327,9 +479,12 @@ export default function LoginScreen() {
         <ConfigBanner />
         <View style={styles.layoutWide}>
           <View style={styles.heroPanel}>
-            <Image
+            <Animated.Image
           source={WELCOME_HERO}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }}
+          style={[
+            { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
+            { transform: [{ scale: heroScale }] },
+          ]}
           resizeMode="cover"
         />
             <View style={styles.heroScrim} />

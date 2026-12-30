@@ -187,6 +187,25 @@ export async function updatePlan(
     activity_metadata?: Record<string, string>;
   }
 ) {
+  if (isCustomBackendConfigured) {
+    const res = await apiFetch<{ plan: any }>(`/api/plans/${planId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        ...(updates.title !== undefined ? { title: updates.title } : {}),
+        ...(updates.description !== undefined ? { description: updates.description } : {}),
+        ...(updates.area !== undefined ? { area: updates.area } : {}),
+        ...(updates.venue_name !== undefined ? { venueName: updates.venue_name } : {}),
+        ...(updates.address !== undefined ? { privateAddress: updates.address } : {}),
+        ...(updates.starts_at !== undefined ? { startsAt: updates.starts_at } : {}),
+        ...(updates.ends_at !== undefined ? { endsAt: updates.ends_at } : {}),
+        ...(updates.max_participants !== undefined ? { maxParticipants: updates.max_participants } : {}),
+        ...(updates.estimated_budget_minor !== undefined ? { estimatedBudgetMinor: updates.estimated_budget_minor } : {}),
+        ...(updates.cover_image_url !== undefined ? { coverImageUrl: updates.cover_image_url } : {}),
+        ...(updates.status !== undefined ? { status: updates.status } : {}),
+      }),
+    });
+    return res.plan as Plan;
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('plans')
@@ -361,6 +380,13 @@ export async function leaveOrRemoveParticipant(
 }
 
 export async function cancelPlan(planId: string, reason?: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/plans/${planId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.rpc('cancel_plan_atomic', {
     p_plan_id: planId,
@@ -370,6 +396,10 @@ export async function cancelPlan(planId: string, reason?: string) {
 }
 
 export async function completePlan(planId: string) {
+  if (isCustomBackendConfigured) {
+    await apiFetch(`/api/plans/${planId}/complete`, { method: 'POST' });
+    return;
+  }
   assertSupabaseConfigured();
   const { error } = await supabase.rpc('complete_plan_atomic', {
     p_plan_id: planId,

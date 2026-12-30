@@ -11,6 +11,18 @@ import type {
 } from '../types/database';
 
 export async function fetchActivityCategories(): Promise<ActivityCategory[]> {
+  if (isCustomBackendConfigured) {
+    return [
+      { id: 'cat-coffee', slug: 'coffee', name: 'Coffee & Cafes', icon: 'cafe-outline', sort_order: 1, is_active: true },
+      { id: 'cat-food', slug: 'dining', name: 'Dinner & Drinks', icon: 'restaurant-outline', sort_order: 2, is_active: true },
+      { id: 'cat-outdoors', slug: 'outdoors', name: 'Walks & Outdoors', icon: 'walk-outline', sort_order: 3, is_active: true },
+      { id: 'cat-music', slug: 'concerts', name: 'Live Music & Events', icon: 'musical-notes-outline', sort_order: 4, is_active: true },
+      { id: 'cat-movies', slug: 'movies', name: 'Movies & Theatre', icon: 'film-outline', sort_order: 5, is_active: true },
+      { id: 'cat-sports', slug: 'sports', name: 'Sports & Fitness', icon: 'tennisball-outline', sort_order: 6, is_active: true },
+      { id: 'cat-games', slug: 'games', name: 'Board Games & Hangouts', icon: 'game-controller-outline', sort_order: 7, is_active: true },
+      { id: 'cat-art', slug: 'arts', name: 'Art, Books & Museums', icon: 'color-palette-outline', sort_order: 8, is_active: true },
+    ] as unknown as ActivityCategory[];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('activity_categories')
@@ -22,6 +34,17 @@ export async function fetchActivityCategories(): Promise<ActivityCategory[]> {
 }
 
 export async function fetchSupportedCities(): Promise<SupportedCity[]> {
+  if (isCustomBackendConfigured) {
+    return [
+      { id: 'city-pune', name: 'Pune', state: 'MH', country: 'IN', country_code: 'IN', latitude: 18.5204, longitude: 73.8567, is_active: true, sort_order: 1 },
+      { id: 'city-mumbai', name: 'Mumbai', state: 'MH', country: 'IN', country_code: 'IN', latitude: 19.076, longitude: 72.8777, is_active: true, sort_order: 2 },
+      { id: 'city-bengaluru', name: 'Bengaluru', state: 'KA', country: 'IN', country_code: 'IN', latitude: 12.9716, longitude: 77.5946, is_active: true, sort_order: 3 },
+      { id: 'city-delhi', name: 'New Delhi', state: 'DL', country: 'IN', country_code: 'IN', latitude: 28.6139, longitude: 77.209, is_active: true, sort_order: 4 },
+      { id: 'city-nyc', name: 'New York', state: 'NY', country: 'US', country_code: 'US', latitude: 40.7128, longitude: -74.006, is_active: true, sort_order: 5 },
+      { id: 'city-sf', name: 'San Francisco', state: 'CA', country: 'US', country_code: 'US', latitude: 37.7749, longitude: -122.4194, is_active: true, sort_order: 6 },
+      { id: 'city-london', name: 'London', state: 'ENG', country: 'GB', country_code: 'GB', latitude: 51.5074, longitude: -0.1278, is_active: true, sort_order: 7 },
+    ] as unknown as SupportedCity[];
+  }
   assertSupabaseConfigured();
   const { data, error } = await supabase
     .from('supported_cities')

@@ -20,10 +20,15 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   enabled: !isSupabaseConfigured,
   hydrated: false,
   setEnabled: (enabled) => {
+    if (isSupabaseConfigured && enabled) return;
     set({ enabled });
     AsyncStorage.setItem(DEMO_KEY, enabled ? '1' : '0').catch(() => {});
   },
   toggle: () => {
+    if (isSupabaseConfigured) {
+      set({ enabled: false });
+      return;
+    }
     const next = !get().enabled;
     set({ enabled: next });
     AsyncStorage.setItem(DEMO_KEY, next ? '1' : '0').catch(() => {});

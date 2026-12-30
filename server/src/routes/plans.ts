@@ -242,6 +242,148 @@ plansRouter.get('/:id', async (req, res, next) => {
   }
 });
 
+plansRouter.patch('/:id', writeRateLimiter, async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can edit this plan.' });
+    }
+
+    const schema = z.object({
+      title: z.string().trim().min(2).max(140).optional(),
+      description: z.string().max(2000).optional(),
+      area: z.string().trim().max(120).optional(),
+      venueName: z.string().trim().max(160).nullable().optional(),
+      privateAddress: z.string().trim().max(300).nullable().optional(),
+      startsAt: z.string().optional(),
+      endsAt: z.string().nullable().optional(),
+      maxParticipants: z.number().int().min(2).max(100).optional(),
+      estimatedBudgetMinor: z.number().int().min(0).optional(),
+      coverImageUrl: z.string().max(600).nullable().optional(),
+      status: z.enum(['open', 'closed', 'cancelled', 'completed']).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid plan update payload.' });
+    }
+
+    if (
+      parsed.data.maxParticipants !== undefined &&
+      parsed.data.maxParticipants < plan.acceptedCount
+    ) {
+      return res.status(400).json({
+        error: `Cannot reduce capacity below ${plan.acceptedCount} accepted participants.`,
+      });
+    }
+
+    const timeOrVenueChanged =
+      (parsed.data.startsAt && new Date(parsed.data.startsAt).getTime() !== plan.startsAt.getTime()) ||
+      (parsed.data.venueName !== undefined && parsed.data.venueName !== plan.venueName);
+
+    Object.assign(plan, {
+      ...parsed.data,
+      ...(parsed.data.startsAt ? { startsAt: new Date(parsed.data.startsAt) } : {}),
+      ...(parsed.data.endsAt !== undefined
+        ? { endsAt: parsed.data.endsAt ? new Date(parsed.data.endsAt) : null }
+        : {}),
+    });
+    await plan.save();
+
+    if (timeOrVenueChanged) {
+      const members = await PlanMembershipModel.find({
+        planId: plan._id,
+        status: 'accepted',
+        userId: { $ne: plan.hostId },
+      }).lean();
+      await Promise.all(
+        members.map((m) =>
+          dispatchNotification({
+            userId: String(m.userId),
+            type: 'plan_updated',
+            title: 'Plan details updated',
+            body: `"${plan.title}" has updated time or venue details.`,
+            entityType: 'plan',
+            entityId: String(plan._id),
+          })
+        )
+      );
+    }
+
+    return res.json({ plan: serializePlan(plan as any, true) });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.post('/:id/cancel', writeRateLimiter, async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can cancel this plan.' });
+    }
+    plan.status = 'cancelled';
+    await plan.save();
+
+    const members = await PlanMembershipModel.find({
+      planId: plan._id,
+      status: { $in: ['accepted', 'pending'] },
+      userId: { $ne: plan.hostId },
+    }).lean();
+    await Promise.all(
+      members.map((m) =>
+        dispatchNotification({
+          userId: String(m.userId),
+          type: 'plan_cancelled',
+          title: 'Plan cancelled',
+          body: `"${plan.title}" was cancelled by the host.`,
+          entityType: 'plan',
+          entityId: String(plan._id),
+        })
+      )
+    );
+
+    return res.json({ ok: true, status: plan.status });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.post('/:id/complete', writeRateLimiter, async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can complete this plan.' });
+    }
+    plan.status = 'completed';
+    await plan.save();
+    return res.json({ ok: true, status: plan.status });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+plansRouter.delete('/:id', writeRateLimiter, async (req, res, next) => {
+  try {
+    const plan = await PlanModel.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+    if (String(plan.hostId) !== req.auth!.userId) {
+      return res.status(403).json({ error: 'Only the host can delete this plan.' });
+    }
+    await Promise.all([
+      PlanMembershipModel.deleteMany({ planId: plan._id }),
+      DateInterestModel.deleteMany({ planId: plan._id }),
+      ConversationModel.deleteMany({ planId: plan._id }),
+      PlanModel.deleteOne({ _id: plan._id }),
+    ]);
+    return res.json({ ok: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 plansRouter.post('/:id/action', writeRateLimiter, async (req, res, next) => {
   try {
     const schema = z.object({

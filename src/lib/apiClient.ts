@@ -68,24 +68,34 @@ export async function getAccessToken(): Promise<string | null> {
   return getStoredItem(ACCESS_KEY);
 }
 
+let refreshPromise: Promise<string | null> | null = null;
+
 async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = await getStoredItem(REFRESH_KEY);
-  if (!refreshToken || !API_BASE_URL) return null;
-  const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken }),
-  });
-  if (!res.ok) {
-    await clearApiTokens();
-    return null;
-  }
-  const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
-  if (data.accessToken && data.refreshToken) {
-    await saveApiTokens(data.accessToken, data.refreshToken);
-    return data.accessToken;
-  }
-  return null;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const refreshToken = await getStoredItem(REFRESH_KEY);
+      if (!refreshToken || !API_BASE_URL) return null;
+      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) {
+        await clearApiTokens();
+        return null;
+      }
+      const data = (await res.json()) as { accessToken?: string; refreshToken?: string };
+      if (data.accessToken && data.refreshToken) {
+        await saveApiTokens(data.accessToken, data.refreshToken);
+        return data.accessToken;
+      }
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
 }
 
 export async function apiFetch<T = unknown>(

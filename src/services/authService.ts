@@ -281,17 +281,32 @@ export async function signInWithGoogle() {
 
 export async function requestPasswordReset(email: string) {
   if (isCustomBackendConfigured) {
-    await apiFetch('/api/auth/forgot-password', {
+    return apiFetch<{ ok: boolean; message?: string; devCode?: string }>('/api/auth/forgot-password', {
       method: 'POST',
       skipAuth: true,
       body: JSON.stringify({ email: email.trim() }),
     });
-    return;
   }
   assertSupabaseConfigured();
   const redirectTo = getAuthRedirectUrl();
   const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
   if (error) throw error;
+  return { ok: true };
+}
+
+export async function confirmPasswordReset(email: string, code: string, newPassword: string) {
+  if (isCustomBackendConfigured) {
+    return apiFetch<{ ok: boolean }>('/api/auth/reset-password', {
+      method: 'POST',
+      skipAuth: true,
+      body: JSON.stringify({
+        email: email.trim(),
+        code: code.trim(),
+        newPassword,
+      }),
+    });
+  }
+  throw new Error('Password reset code confirmation requires the custom backend.');
 }
 
 export async function updatePasswordWithFirewall(password: string) {

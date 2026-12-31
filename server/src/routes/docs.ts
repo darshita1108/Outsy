@@ -67,6 +67,10 @@ const openApiSpec = {
   },
 };
 
+docsRouter.get('/', (_req, res) => {
+  res.redirect('/docs');
+});
+
 docsRouter.get('/openapi.json', (_req, res) => {
   res.json(openApiSpec);
 });

@@ -22,6 +22,7 @@ import { mediaRouter } from './routes/media';
 import { socialRouter } from './routes/social';
 import { expensesRouter } from './routes/expenses';
 import { dateRouter } from './routes/date';
+import { docsRouter } from './routes/docs';
 import { attachNotificationSocket } from './services/notificationService';
 import { LOCAL_UPLOAD_DIR } from './services/mediaService';
 
@@ -51,7 +52,8 @@ export function createApp() {
     });
   });
 
-  // 2. Application Routers
+  // 2. Application Routers & Swagger Docs
+  app.use('/', docsRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/profiles', profilesRouter);
   app.use('/api/plans', plansRouter);

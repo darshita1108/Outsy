@@ -14,7 +14,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.outsy.app",
+        "EXPO_PUBLIC_API_URL": "https://172.198.163.47.sslip.io",
         "EXPO_PUBLIC_EAS_PROJECT_ID": "e108bb1d-9617-4633-a6ce-a92c891326d3"
       }
     },
@@ -27,7 +27,7 @@
         "resourceClass": "m-medium"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.outsy.app",
+        "EXPO_PUBLIC_API_URL": "https://172.198.163.47.sslip.io",
         "EXPO_PUBLIC_EAS_PROJECT_ID": "e108bb1d-9617-4633-a6ce-a92c891326d3"
       }
     }

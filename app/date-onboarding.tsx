@@ -2,10 +2,14 @@ import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { Button, Card, Chip, EmptyState, Input, Screen } from '../src/components/ui';
 import { AgeRangeSlider } from '../src/components/AgeRangeSlider';
 import { OUTSY_HERO_IMAGES } from '../src/data/demoData';
 import { resolveImageSource } from '../src/lib/imageSource';
+import { validateProfilePhotoQuality } from '../src/lib/photoCheck';
+import { apiFetch, isCustomBackendConfigured } from '../src/lib/apiClient';
+import { uploadDatePhoto } from '../src/services/dateService';
 import {
   ATTRACTION_LABELS,
   DATE_DISTANCE_OPTIONS,
@@ -56,11 +60,22 @@ export default function DateOnboardingScreen() {
   const age =
     dobAge ?? (profile?.birth_year ? new Date().getFullYear() - profile.birth_year : null);
 
-  const requestedStep = params.step ? Math.max(0, Math.min(6, Number(params.step) || 0)) : null;
-  // 6-step progressive setup; jumps directly to requested section when editing from Date Profile!
+const MAX_DATE_PHOTOS = 3;
+
+  const requestedStep = params.step ? Math.max(0, Math.min(7, Number(params.step) || 0)) : null;
+  // 7-step progressive setup; jumps directly to requested section when editing from Date Profile!
   const [step, setStep] = useState(
-    requestedStep !== null ? requestedStep : existing.onboardingCompleted ? 6 : 0
+    requestedStep !== null ? requestedStep : existing.onboardingCompleted ? 7 : 0
   );
+  const [datePhotos, setDatePhotos] = useState<string[]>(() => {
+    const existingPhotos = (outsee.richProfile.photos ?? []).map((p) => p.uri).filter(Boolean);
+    if (existingPhotos.length) return existingPhotos.slice(0, MAX_DATE_PHOTOS);
+    return profile?.avatar_url ? [profile.avatar_url] : [];
+  });
+  const [frontConfirmed, setFrontConfirmed] = useState<boolean>(
+    () => (outsee.richProfile.photos ?? []).length > 0 || Boolean(profile?.avatar_url)
+  );
+  const [photoWarning, setPhotoWarning] = useState<string | null>(null);
   const [datingIntentions, setDatingIntentions] = useState<DatingIntention[]>(
     existing.datingIntentions.length ? existing.datingIntentions : ['long_term', 'exploring']
   );
@@ -120,6 +135,42 @@ export default function DateOnboardingScreen() {
     });
   };
 
+  const pickDatePhoto = async () => {
+    if (datePhotos.length >= MAX_DATE_PHOTOS) {
+      showAlert('Photo limit reached', `You can upload up to ${MAX_DATE_PHOTOS} Date photos.`);
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      showAlert('Permission needed', 'Allow photo library access to upload your Date photos.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [4, 5],
+      quality: 0.85,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const check = validateProfilePhotoQuality({
+      uri: asset.uri,
+      width: asset.width,
+      height: asset.height,
+      fileSize: asset.fileSize,
+    });
+    if (!check.ok) {
+      showAlert('Photo needs adjustment', check.errors[0]);
+      return;
+    }
+    setPhotoWarning(check.warnings[0] ?? null);
+    setDatePhotos((prev) => [...prev, asset.uri].slice(0, MAX_DATE_PHOTOS));
+  };
+
+  const removeDatePhoto = (idx: number) => {
+    setDatePhotos((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const handleSave = async () => {
     const validAge = validateDateAgeRange(minAge, maxAge);
     if (!validAge.ok) {
@@ -127,10 +178,35 @@ export default function DateOnboardingScreen() {
       setStep(3);
       return;
     }
+    if (datePhotos.length === 0 || !frontConfirmed) {
+      showAlert(
+        'Front-face photo required',
+        'Upload at least 1 clear front-facing photo (up to 3) and confirm it shows your face clearly to use Date Mode.'
+      );
+      setStep(6);
+      return;
+    }
 
     const prompts = selectedPrompts.filter((p) => p.answer.trim().length > 0).slice(0, 3);
     setSaving(true);
     try {
+      let finalPhotos = [...datePhotos];
+      if (user && isSupabaseConfigured) {
+        finalPhotos = await Promise.all(
+          datePhotos.map(async (uri) => {
+            if (uri.startsWith('http://') || uri.startsWith('https://')) return uri;
+            return uploadDatePhoto(user.id, uri);
+          })
+        );
+      }
+
+      outsee.updateRichProfile({
+        photos: finalPhotos.map((uri, i) => ({
+          id: `date-photo-${i}-${Date.now()}`,
+          uri,
+          isPrimary: i === 0,
+        })),
+      });
       updatePrefs({
         onboardingCompleted: true,
         dateModeStatus: 'active',
@@ -178,11 +254,28 @@ export default function DateOnboardingScreen() {
           showLocation: existing.showLocation,
           onboardingCompleted: true,
         });
-        await supabase
-          .from('profiles')
-          .update({ active_mode: 'date', mode_preference: 'both' })
-          .eq('id', user.id);
-        if (profile) setProfile({ ...profile, active_mode: 'date', mode_preference: 'both' });
+        if (isCustomBackendConfigured) {
+          await apiFetch('/api/profiles/me', {
+            method: 'PUT',
+            body: JSON.stringify({
+              photos: finalPhotos,
+              ...(finalPhotos[0] ? { avatarUrl: finalPhotos[0] } : {}),
+            }),
+          });
+        } else {
+          await supabase
+            .from('profiles')
+            .update({ active_mode: 'date', mode_preference: 'both' })
+            .eq('id', user.id);
+        }
+        if (profile) {
+          setProfile({
+            ...profile,
+            active_mode: 'date',
+            mode_preference: 'both',
+            ...(finalPhotos[0] ? { avatar_url: finalPhotos[0] } : {}),
+          });
+        }
       }
 
       setModeLocal('date');
@@ -211,10 +304,10 @@ export default function DateOnboardingScreen() {
       {step > 0 ? (
         <View style={{ gap: 6, alignItems: 'center' }}>
           <Text style={[typography.micro, { color: theme.coral }]}>
-            {`0${step} / 06  ·  DATE PREFERENCES`}
+            {`0${step} / 07  ·  DATE PREFERENCES`}
           </Text>
           <View style={styles.progressRow}>
-            {[1, 2, 3, 4, 5, 6].map((i) => (
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
               <View
                 key={i}
                 style={[
@@ -499,13 +592,118 @@ export default function DateOnboardingScreen() {
           <NavPair
             onBack={() => setStep(4)}
             onNext={() => setStep(6)}
-            nextLabel={selectedPrompts.length > 0 || idealFirstDate ? 'Continue' : 'Skip & Review'}
+            nextLabel="Continue"
           />
         </View>
       ) : null}
 
-      {/* 6. Review & Finish */}
+      {/* 6. Date Photos (Required: 1 front-face min, 3 max) */}
       {step === 6 ? (
+        <View style={styles.section}>
+          <Text style={[typography.hero, { color: theme.text }]}>Add your Date photos</Text>
+          <Text style={[typography.body, { color: theme.textMuted }]}>
+            At least 1 clear front-facing photo is required for privacy &amp; authenticity (max 3 photos).
+          </Text>
+          <Card style={{ gap: spacing.md }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              {datePhotos.map((uri, idx) => (
+                <View key={`${uri}-${idx}`} style={{ position: 'relative' }}>
+                  <Image
+                    source={{ uri }}
+                    style={{ width: 96, height: 120, borderRadius: radius.md, backgroundColor: theme.surfaceMuted }}
+                  />
+                  {idx === 0 ? (
+                    <View
+                      style={{
+                        position: 'absolute',
+                        bottom: 6,
+                        left: 6,
+                        right: 6,
+                        backgroundColor: 'rgba(36,33,32,0.78)',
+                        borderRadius: 6,
+                        paddingVertical: 2,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: '#FAF6F1', fontSize: 10, fontWeight: '700' }}>FRONT FACE</Text>
+                    </View>
+                  ) : null}
+                  <Pressable
+                    onPress={() => removeDatePhoto(idx)}
+                    style={{
+                      position: 'absolute',
+                      top: -6,
+                      right: -6,
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      backgroundColor: theme.error,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name="close" size={14} color="#fff" />
+                  </Pressable>
+                </View>
+              ))}
+              {datePhotos.length < MAX_DATE_PHOTOS ? (
+                <Pressable
+                  onPress={pickDatePhoto}
+                  style={{
+                    width: 96,
+                    height: 120,
+                    borderRadius: radius.md,
+                    borderWidth: 1.5,
+                    borderStyle: 'dashed',
+                    borderColor: theme.border,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    backgroundColor: theme.surfaceMuted,
+                  }}
+                >
+                  <Ionicons name="camera-outline" size={24} color={theme.textSecondary} />
+                  <Text style={[typography.micro, { color: theme.textSecondary }]}>
+                    {datePhotos.length === 0 ? 'Add Front' : `Add (${datePhotos.length}/3)`}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {photoWarning ? (
+              <Text style={[typography.caption, { color: theme.warning }]}>{photoWarning}</Text>
+            ) : null}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.captionStrong, { color: theme.text }]}>
+                  Front-facing face photo confirmed
+                </Text>
+                <Text style={[typography.caption, { color: theme.textMuted }]}>
+                  No sunglasses, masks, or group crops on your primary photo.
+                </Text>
+              </View>
+              <Switch value={frontConfirmed} onValueChange={setFrontConfirmed} />
+            </View>
+          </Card>
+
+          <NavPair
+            onBack={() => setStep(5)}
+            onNext={() => {
+              if (datePhotos.length === 0 || !frontConfirmed) {
+                showAlert(
+                  'Front-face photo required',
+                  'Please upload at least 1 clear front-facing photo (max 3) and confirm it shows your face clearly.'
+                );
+                return;
+              }
+              setStep(7);
+            }}
+            nextLabel="Review & Finish"
+          />
+        </View>
+      ) : null}
+
+      {/* 7. Review & Finish */}
+      {step === 7 ? (
         <View style={styles.section}>
           <Text style={[typography.hero, { color: theme.text }]}>Review your Date preferences</Text>
           <Text style={[typography.body, { color: theme.textMuted }]}>
@@ -546,6 +744,11 @@ export default function DateOnboardingScreen() {
               }
               onEdit={() => setStep(5)}
             />
+            <ReviewRow
+              label="Photos"
+              value={`${datePhotos.length} / 3 uploaded (front-face confirmed)`}
+              onEdit={() => setStep(6)}
+            />
             {idealFirstDate ? (
               <ReviewRow label="Ideal first date" value={idealFirstDate} onEdit={() => setStep(5)} />
             ) : null}
@@ -556,7 +759,7 @@ export default function DateOnboardingScreen() {
             loading={saving}
             onPress={handleSave}
           />
-          <Button title="Back" variant="ghost" onPress={() => setStep(5)} />
+          <Button title="Back" variant="ghost" onPress={() => setStep(6)} />
         </View>
       ) : null}
     </Screen>

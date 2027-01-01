@@ -282,20 +282,37 @@ export default function CreatePlanScreen() {
   }, [form.budgetOption, form.customBudget]);
 
   const filteredEvents = useMemo(() => {
-    const source = DEMO_EVENTS.map((ev) => ({
-      id: ev.id,
-      title: ev.title,
-      description: ev.description ?? '',
-      startsAt: ev.starts_at,
-      venueName: ev.venue_name ?? '',
-      area: ev.area ?? ev.city ?? '',
-      city: ev.city ?? 'Pune',
-      imageUrl: ev.image_url ?? 'local://plan-concert',
-      priceLabel: ev.price_label ?? null,
-      category: guessEventCategory(ev.title, ev.description ?? ''),
-      distanceKm: null as number | null,
-      verified: false, // preview catalog events
-    }));
+    const liveEvents =
+      liveEventsQuery.data && liveEventsQuery.data.available ? liveEventsQuery.data.events : [];
+    const source = demoEnabled
+      ? DEMO_EVENTS.map((ev) => ({
+          id: ev.id,
+          title: ev.title,
+          description: ev.description ?? '',
+          startsAt: ev.starts_at,
+          venueName: ev.venue_name ?? '',
+          area: ev.area ?? ev.city ?? '',
+          city: ev.city ?? 'Pune',
+          imageUrl: ev.image_url ?? 'local://plan-concert',
+          priceLabel: ev.price_label ?? null,
+          category: guessEventCategory(ev.title, ev.description ?? ''),
+          distanceKm: null as number | null,
+          verified: false,
+        }))
+      : liveEvents.map((ev) => ({
+          id: ev.id,
+          title: ev.title,
+          description: ev.description ?? '',
+          startsAt: ev.startDateLabel || ev.when || new Date().toISOString(),
+          venueName: ev.venueName ?? '',
+          area: ev.address || form.locationCity || '',
+          city: form.locationCity || 'Pune',
+          imageUrl: ev.thumbnail ?? 'local://plan-concert',
+          priceLabel: ev.tickets?.[0]?.source ?? null,
+          category: guessEventCategory(ev.title, ev.description ?? ''),
+          distanceKm: null as number | null,
+          verified: true,
+        }));
 
     return source.filter((ev) => {
       if (eventCatFilter !== 'All' && ev.category !== eventCatFilter) return false;
@@ -305,6 +322,7 @@ export default function CreatePlanScreen() {
       }
       if (eventDateFilter !== 'any') {
         const d = new Date(ev.startsAt);
+        if (Number.isNaN(d.getTime())) return true;
         const now = startOfDay(new Date());
         if (eventDateFilter === 'today' && !isSameDay(d, now)) return false;
         if (eventDateFilter === 'tomorrow' && !isSameDay(d, addDays(now, 1))) return false;
@@ -315,7 +333,7 @@ export default function CreatePlanScreen() {
       }
       return true;
     });
-  }, [eventCatFilter, eventQuery, eventDateFilter, eventCustomDate]);
+  }, [demoEnabled, liveEventsQuery.data, form.locationCity, eventCatFilter, eventQuery, eventDateFilter, eventCustomDate]);
 
   const handleResumeDraft = () => {
     const d = outsee.planDraft;

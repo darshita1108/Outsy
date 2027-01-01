@@ -1,4 +1,5 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
+import { apiFetch, isCustomBackendConfigured } from '../lib/apiClient';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { CityEvent } from '../lib/events';
 
@@ -14,6 +15,29 @@ export type EventsFeed =
  * server isn't set up yet, so the UI can hide the section instead of faking data.
  */
 export async function fetchCityEvents(city: string): Promise<EventsFeed> {
+  if (isCustomBackendConfigured) {
+    const cleanCity = city.trim();
+    if (!cleanCity) return { available: false, reason: 'not_configured' };
+    try {
+      const data = await apiFetch<{
+        configured?: boolean;
+        city?: string;
+        fetchedAt?: string;
+        events?: CityEvent[];
+      }>(`/api/social/events/live?city=${encodeURIComponent(cleanCity)}`, { skipAuth: true });
+      if (!data || data.configured === false) {
+        return { available: false, reason: 'not_configured' };
+      }
+      return {
+        available: true,
+        city: data.city ?? cleanCity,
+        fetchedAt: data.fetchedAt ?? new Date().toISOString(),
+        events: Array.isArray(data.events) ? data.events : [],
+      };
+    } catch {
+      return { available: false, reason: 'not_deployed' };
+    }
+  }
   if (!isSupabaseConfigured) return { available: false, reason: 'not_configured' };
   const { data, error } = await supabase.functions.invoke('events-feed', { body: { city } });
   if (error) {

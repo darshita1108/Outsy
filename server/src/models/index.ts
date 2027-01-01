@@ -397,6 +397,16 @@ const searchHistorySchema = new Schema(
   { timestamps: true }
 );
 
+const eventCacheSchema = new Schema(
+  {
+    cityKey: { type: String, required: true, unique: true },
+    city: { type: String, required: true },
+    fetchedAt: { type: Date, required: true },
+    events: { type: [Schema.Types.Mixed], default: [] },
+  },
+  { timestamps: true }
+);
+
 export const UserModel = mongoose.model('User', userSchema);
 export const SessionModel = mongoose.model('Session', sessionSchema);
 export const OtpTokenModel = mongoose.model('OtpToken', otpTokenSchema);
@@ -420,6 +430,7 @@ export const SettlementModel = mongoose.model('Settlement', settlementSchema);
 export const FriendModel = mongoose.model('Friend', friendSchema);
 export const TrustedContactModel = mongoose.model('TrustedContact', trustedContactSchema);
 export const SearchHistoryModel = mongoose.model('SearchHistory', searchHistorySchema);
+export const EventCacheModel = mongoose.model('EventCache', eventCacheSchema);
 
 export type UserDoc = InferSchemaType<typeof userSchema>;
 export type ProfileDoc = InferSchemaType<typeof profileSchema>;

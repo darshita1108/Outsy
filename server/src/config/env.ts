@@ -54,6 +54,11 @@ export const env = {
     resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
     from: process.env.EMAIL_FROM?.trim() || 'OUTSY <no-reply@outsy.app>',
   },
+  events: {
+    serpApiKey: process.env.SERPAPI_KEY?.trim() || '',
+    ticketmasterApiKey: process.env.TICKETMASTER_API_KEY?.trim() || '',
+    cacheHours: Number(process.env.EVENTS_CACHE_HOURS || 12),
+  },
 };
 
 export const isS3Configured = Boolean(

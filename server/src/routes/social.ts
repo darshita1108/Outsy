@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth, writeRateLimiter } from '../middleware/firewall';
+import { env } from '../config/env';
 import {
   ConversationModel,
+  EventCacheModel,
   EventModel,
   FriendModel,
   MessageModel,
@@ -66,6 +68,140 @@ socialRouter.get('/events', async (req, res, next) => {
     if (city) filter.city = new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     const events = await EventModel.find(filter).sort({ startsAt: 1 }).limit(40).lean();
     return res.json({ events });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// --- Live Events (SerpApi Google Events / Ticketmaster Discovery + 12h MongoDB Cache) ---
+socialRouter.get('/events/live', async (req, res, next) => {
+  try {
+    const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+    if (!city || city.length < 2) {
+      return res.status(400).json({ error: 'A valid city name is required.', events: [] });
+    }
+    const cityKey = city.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+    const dbEventsRaw = await EventModel.find({
+      status: 'upcoming',
+      startsAt: { $gte: new Date(Date.now() - 3 * 3600 * 1000) },
+      city: new RegExp(`^${city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+    })
+      .sort({ startsAt: 1 })
+      .limit(20)
+      .lean();
+
+    const dbMapped = dbEventsRaw.map((e) => ({
+      id: String(e._id),
+      title: e.title,
+      startDateLabel: e.startsAt ? new Date(e.startsAt).toISOString() : '',
+      when: e.startsAt ? new Date(e.startsAt).toLocaleString() : '',
+      venueName: e.venueName || '',
+      address: e.address || e.area || e.city,
+      description: e.description || '',
+      thumbnail: e.imageUrl || null,
+      link: e.bookingUrl || null,
+      tickets: e.bookingUrl ? [{ source: 'Booking', link: e.bookingUrl }] : [],
+    }));
+
+    if (!env.events.serpApiKey && !env.events.ticketmasterApiKey) {
+      return res.json({
+        configured: dbMapped.length > 0,
+        city,
+        fetchedAt: new Date().toISOString(),
+        events: dbMapped,
+      });
+    }
+
+    const cached = await EventCacheModel.findOne({ cityKey }).lean();
+    const cacheMaxAgeMs = env.events.cacheHours * 3600_000;
+    if (cached && Date.now() - new Date(cached.fetchedAt).getTime() < cacheMaxAgeMs) {
+      return res.json({
+        configured: true,
+        cached: true,
+        city,
+        fetchedAt: new Date(cached.fetchedAt).toISOString(),
+        events: [...dbMapped, ...(cached.events || [])],
+      });
+    }
+
+    let liveEvents: any[] = [];
+    if (env.events.serpApiKey) {
+      const url = `https://serpapi.com/search.json?${new URLSearchParams({
+        engine: 'google_events',
+        q: `Events in ${city}`,
+        api_key: env.events.serpApiKey,
+      }).toString()}`;
+      const r = await fetch(url);
+      if (r.ok) {
+        const json = (await r.json()) as { events_results?: any[] };
+        liveEvents = (json.events_results ?? [])
+          .map((e, i) => {
+            const title = typeof e?.title === 'string' ? e.title.trim() : '';
+            if (!title) return null;
+            const addr = Array.isArray(e.address) ? e.address.filter((x: unknown) => typeof x === 'string') : [];
+            const tickets = (Array.isArray(e.ticket_info) ? e.ticket_info : [])
+              .map((t: any) => ({ source: String(t?.source ?? '').trim(), link: typeof t?.link === 'string' && t.link.startsWith('https://') ? t.link : null }))
+              .filter((t: any) => t.source && t.link)
+              .slice(0, 4);
+            return {
+              id: `${i}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 50)}`,
+              title,
+              startDateLabel: String(e.date?.start_date ?? ''),
+              when: String(e.date?.when ?? ''),
+              venueName: String(e.venue?.name ?? addr[0]?.split(',')[0] ?? ''),
+              address: addr.join(', '),
+              description: String(e.description ?? '').slice(0, 400),
+              thumbnail: typeof e.image === 'string' && e.image.startsWith('https://') ? e.image : typeof e.thumbnail === 'string' && e.thumbnail.startsWith('https://') ? e.thumbnail : null,
+              link: typeof e.link === 'string' && e.link.startsWith('https://') ? e.link : null,
+              tickets,
+            };
+          })
+          .filter(Boolean);
+      }
+    } else if (env.events.ticketmasterApiKey) {
+      const url = `https://app.ticketmaster.com/discovery/v2/events.json?${new URLSearchParams({
+        apikey: env.events.ticketmasterApiKey,
+        city,
+        sort: 'date,asc',
+        size: '25',
+      }).toString()}`;
+      const r = await fetch(url);
+      if (r.ok) {
+        const json = (await r.json()) as { _embedded?: { events?: any[] } };
+        liveEvents = (json._embedded?.events ?? []).map((e) => {
+          const venue = e._embedded?.venues?.[0];
+          const img = (e.images ?? []).find((im: any) => im.url?.startsWith('https://'))?.url ?? null;
+          return {
+            id: String(e.id),
+            title: String(e.name || 'Event'),
+            startDateLabel: String(e.dates?.start?.localDate ?? ''),
+            when: [e.dates?.start?.localDate, e.dates?.start?.localTime].filter(Boolean).join(' '),
+            venueName: String(venue?.name ?? ''),
+            address: [venue?.address?.line1, venue?.city?.name].filter(Boolean).join(', '),
+            description: String(e.info || e.pleaseNote || '').slice(0, 400),
+            thumbnail: img,
+            link: typeof e.url === 'string' && e.url.startsWith('https://') ? e.url : null,
+            tickets: typeof e.url === 'string' && e.url.startsWith('https://') ? [{ source: 'Ticketmaster', link: e.url }] : [],
+          };
+        });
+      }
+    }
+
+    const fetchedAt = new Date();
+    await EventCacheModel.findOneAndUpdate(
+      { cityKey },
+      { $set: { city, fetchedAt, events: liveEvents } },
+      { upsert: true }
+    );
+
+    return res.json({
+      configured: true,
+      cached: false,
+      city,
+      fetchedAt: fetchedAt.toISOString(),
+      events: [...dbMapped, ...liveEvents],
+    });
   } catch (err) {
     return next(err);
   }

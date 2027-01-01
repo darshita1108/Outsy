@@ -8,9 +8,28 @@ import {
   PlanMembershipModel,
   PlanModel,
   ProfileModel,
+  RatingModel,
   UserBlockModel,
 } from '../models';
 import { dispatchNotification } from '../services/notificationService';
+
+async function recomputeProfileReliability(userId: string) {
+  const [ratings, profile] = await Promise.all([
+    RatingModel.find({ rateeId: userId }).lean(),
+    ProfileModel.findOne({ userId }).lean(),
+  ]);
+  const ratingCount = ratings.length;
+  const avgStars = ratingCount
+    ? ratings.reduce((sum, r) => sum + Number(r.stars || 5), 0) / ratingCount
+    : 5;
+  const cancels = Number((profile as any)?.lastMinuteCancelCount ?? 0);
+  const adjusted = Math.max(1, Math.min(5, Number((avgStars - cancels * 0.25).toFixed(1))));
+  await ProfileModel.updateOne(
+    { userId },
+    { $set: { reliabilityRating: adjusted, ratingCount } }
+  );
+  return { reliabilityRating: adjusted, ratingCount, lastMinuteCancelCount: cancels };
+}
 
 export const plansRouter = Router();
 
@@ -39,19 +58,47 @@ plansRouter.get('/', async (req, res, next) => {
     }
 
     const plans = await PlanModel.find(filter).sort({ startsAt: 1 }).limit(60).lean();
-    const memberships = await PlanMembershipModel.find({
-      userId: req.auth!.userId,
-      planId: { $in: plans.map((p) => p._id) },
-    }).lean();
+    const hostIds = Array.from(new Set(plans.map((p) => String(p.hostId))));
+    const [memberships, hostProfiles] = await Promise.all([
+      PlanMembershipModel.find({
+        userId: req.auth!.userId,
+        planId: { $in: plans.map((p) => p._id) },
+      }).lean(),
+      hostIds.length ? ProfileModel.find({ userId: { $in: hostIds } }).lean() : Promise.resolve([]),
+    ]);
     const acceptedSet = new Set(
       memberships.filter((m) => m.status === 'accepted').map((m) => String(m.planId))
     );
+    const hostRatingMap = new Map(
+      hostProfiles.map((hp) => [
+        String(hp.userId),
+        {
+          rating: Number((hp as any).reliabilityRating ?? 5),
+          ratingCount: Number((hp as any).ratingCount ?? 0),
+          cancels: Number((hp as any).lastMinuteCancelCount ?? 0),
+        },
+      ])
+    );
 
-    return res.json({
-      plans: plans.map((p) =>
-        serializePlan(p as any, String(p.hostId) === req.auth!.userId || acceptedSet.has(String(p._id)))
-      ),
-    });
+    const serialized = plans
+      .map((p) => {
+        const h = hostRatingMap.get(String(p.hostId));
+        return {
+          ...serializePlan(p as any, String(p.hostId) === req.auth!.userId || acceptedSet.has(String(p._id))),
+          hostRating: h?.rating ?? 5,
+          hostRatingCount: h?.ratingCount ?? 0,
+          hostLastMinuteCancels: h?.cancels ?? 0,
+        };
+      })
+      .sort((a, b) => {
+        // Rank higher-rated reliable hosts higher, then soonest start time
+        if (Math.abs(b.hostRating - a.hostRating) >= 0.2) {
+          return b.hostRating - a.hostRating;
+        }
+        return new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime();
+      });
+
+    return res.json({ plans: serialized });
   } catch (err) {
     return next(err);
   }
@@ -350,6 +397,16 @@ plansRouter.post('/:id/cancel', writeRateLimiter, async (req, res, next) => {
     plan.status = 'cancelled';
     await plan.save();
 
+    const hoursUntilStart = (plan.startsAt.getTime() - Date.now()) / 3600_000;
+    const isLastMinuteHostCancel = plan.acceptedCount > 1 && hoursUntilStart >= 0 && hoursUntilStart <= 2;
+    if (isLastMinuteHostCancel) {
+      await ProfileModel.updateOne(
+        { userId: plan.hostId },
+        { $inc: { lastMinuteCancelCount: 1 } }
+      );
+      await recomputeProfileReliability(String(plan.hostId));
+    }
+
     const members = await PlanMembershipModel.find({
       planId: plan._id,
       status: { $in: ['accepted', 'pending'] },
@@ -520,6 +577,14 @@ plansRouter.post('/:id/action', writeRateLimiter, async (req, res, next) => {
         { $pull: { participantIds: req.auth!.userId } }
       );
 
+      if (isLastMinute) {
+        await ProfileModel.updateOne(
+          { userId: req.auth!.userId },
+          { $inc: { lastMinuteCancelCount: 1 } }
+        );
+        await recomputeProfileReliability(req.auth!.userId);
+      }
+
       await dispatchNotification({
         userId: String(plan.hostId),
         type: isLastMinute ? 'guest_left_last_minute' : 'guest_left',
@@ -644,59 +709,41 @@ plansRouter.post('/:id/respond', writeRateLimiter, async (req, res, next) => {
   }
 });
 
-plansRouter.patch('/requests/:requestId', writeRateLimiter, async (req, res, next) => {
+plansRouter.post('/:id/rate', writeRateLimiter, async (req, res, next) => {
   try {
-    const decision = req.body?.status;
-    if (!['accepted', 'declined'].includes(decision)) {
-      return res.status(400).json({ error: 'Invalid status.' });
-    }
-    const membership = await PlanMembershipModel.findById(req.params.requestId);
-    if (!membership) return res.status(404).json({ error: 'Join request not found.' });
-
-    const plan = await PlanModel.findById(membership.planId);
-    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
-    if (String(plan.hostId) !== req.auth!.userId) {
-      return res.status(403).json({ error: 'Only the host can respond to requests.' });
-    }
-
-    if (decision === 'accepted' && membership.status !== 'accepted') {
-      const updated = await PlanModel.findOneAndUpdate(
-        { _id: plan._id, $expr: { $lt: ['$acceptedCount', '$maxParticipants'] } },
-        { $inc: { acceptedCount: 1 } },
-        { new: true }
-      );
-      if (!updated) return res.status(409).json({ error: 'This plan is already full.' });
-      if (updated.acceptedCount >= updated.maxParticipants) {
-        updated.status = 'closed';
-        await updated.save();
-      }
-      await ConversationModel.findOneAndUpdate(
-        { pairKey: `plan_group:${String(plan._id)}` },
-        {
-          $setOnInsert: { type: 'plan_group', mode: 'social', planId: plan._id },
-          $addToSet: { participantIds: { $each: [plan.hostId, membership.userId] } },
-        },
-        { upsert: true }
-      );
-    }
-
-    membership.status = decision;
-    membership.respondedAt = new Date();
-    await membership.save();
-
-    await dispatchNotification({
-      userId: String(membership.userId),
-      type: decision === 'accepted' ? 'request_accepted' : 'request_declined',
-      title: decision === 'accepted' ? 'You’re in!' : 'Request update',
-      body:
-        decision === 'accepted'
-          ? `Your request for "${plan.title}" was accepted!`
-          : `Your request for "${plan.title}" was declined.`,
-      entityType: 'plan',
-      entityId: String(plan._id),
+    const schema = z.object({
+      rateeId: z.string().min(1),
+      stars: z.number().int().min(1).max(5),
+      comment: z.string().max(400).optional(),
     });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Valid rateeId and 1-5 stars required.' });
+    }
+    if (parsed.data.rateeId === req.auth!.userId) {
+      return res.status(400).json({ error: 'You cannot rate yourself.' });
+    }
 
-    return res.json({ ok: true });
+    const plan = await PlanModel.findById(req.params.id).lean();
+    if (!plan) return res.status(404).json({ error: 'Plan not found.' });
+
+    const [raterMember, rateeMember] = await Promise.all([
+      PlanMembershipModel.findOne({ planId: plan._id, userId: req.auth!.userId, status: 'accepted' }).lean(),
+      PlanMembershipModel.findOne({ planId: plan._id, userId: parsed.data.rateeId, status: 'accepted' }).lean(),
+    ]);
+    if (!raterMember || !rateeMember) {
+      return res.status(403).json({ error: 'Only accepted participants of this plan can rate each other.' });
+    }
+
+    const role = String(plan.hostId) === parsed.data.rateeId ? 'host' : 'guest';
+    await RatingModel.findOneAndUpdate(
+      { planId: plan._id, raterId: req.auth!.userId, rateeId: parsed.data.rateeId },
+      { $set: { role, stars: parsed.data.stars, comment: parsed.data.comment?.trim() || '' } },
+      { upsert: true, new: true }
+    );
+
+    const summary = await recomputeProfileReliability(parsed.data.rateeId);
+    return res.json({ ok: true, ...summary });
   } catch (err) {
     return next(err);
   }

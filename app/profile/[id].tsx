@@ -147,6 +147,20 @@ export default function UserProfileScreen() {
           {p.city || 'City hidden'} · Prefers {(p.preferred_group_size || 'small_group').replace('_', ' ')}
         </Text>
         <VerificationBadges phoneVerified={p.phone_verified} identityVerified={p.identity_verified} />
+        {(p as any).rating_count > 0 || (p as any).last_minute_cancel_count > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+            <Badge
+              label={`★ ${Number((p as any).reliability_rating ?? 5).toFixed(1)} (${(p as any).rating_count ?? 0} ratings)`}
+              tone="accent"
+            />
+            {(p as any).last_minute_cancel_count > 0 ? (
+              <Badge
+                label={`${(p as any).last_minute_cancel_count} last-min cancel${(p as any).last_minute_cancel_count > 1 ? 's' : ''}`}
+                tone="warning"
+              />
+            ) : null}
+          </View>
+        ) : null}
         {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}
 
         {!isSelf && user ? (

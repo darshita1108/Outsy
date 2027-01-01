@@ -33,6 +33,10 @@ export function serializePublicProfile(profile: ProfileDoc & { _id?: unknown }) 
     occupation: profile.showLifestyle ? profile.occupation : null,
     prompts: profile.prompts ?? [],
     verified: Boolean(profile.verified),
+    reliabilityRating: Number((profile as any).reliabilityRating ?? 5),
+    ratingCount: Number((profile as any).ratingCount ?? 0),
+    lastMinuteCancelCount: Number((profile as any).lastMinuteCancelCount ?? 0),
+    completedPlansCount: Number((profile as any).completedPlansCount ?? 0),
     allowDirectMessages: Boolean(profile.allowDirectMessages),
   };
 }

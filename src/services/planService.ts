@@ -431,6 +431,26 @@ export async function completePlan(planId: string) {
   if (error) throw error;
 }
 
+export async function ratePlanParticipant(
+  planId: string,
+  rateeId: string,
+  stars: number,
+  comment?: string
+) {
+  if (isCustomBackendConfigured) {
+    return apiFetch<{
+      ok: boolean;
+      reliabilityRating: number;
+      ratingCount: number;
+      lastMinuteCancelCount: number;
+    }>(`/api/plans/${planId}/rate`, {
+      method: 'POST',
+      body: JSON.stringify({ rateeId, stars, comment }),
+    });
+  }
+  throw new Error('Participant rating requires the custom backend.');
+}
+
 export async function toggleSavePlan(userId: string, planId: string, currentlySaved: boolean) {
   if (isCustomBackendConfigured) {
     await apiFetch(`/api/plans/${planId}/action`, {

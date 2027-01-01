@@ -73,6 +73,11 @@ const profileSchema = new Schema(
     },
     verified: { type: Boolean, default: false },
     onboardingCompleted: { type: Boolean, default: false },
+    // Reliability & Ratings
+    reliabilityRating: { type: Number, min: 1, max: 5, default: 5 },
+    ratingCount: { type: Number, min: 0, default: 0 },
+    lastMinuteCancelCount: { type: Number, min: 0, default: 0 },
+    completedPlansCount: { type: Number, min: 0, default: 0 },
     // Privacy controls
     showAge: { type: Boolean, default: true },
     showCity: { type: Boolean, default: true },
@@ -407,6 +412,19 @@ const eventCacheSchema = new Schema(
   { timestamps: true }
 );
 
+const ratingSchema = new Schema(
+  {
+    planId: { type: Schema.Types.ObjectId, ref: 'Plan', required: true, index: true },
+    raterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    rateeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    role: { type: String, enum: ['host', 'guest'], required: true },
+    stars: { type: Number, min: 1, max: 5, required: true },
+    comment: { type: String, default: '', maxlength: 400 },
+  },
+  { timestamps: true }
+);
+ratingSchema.index({ planId: 1, raterId: 1, rateeId: 1 }, { unique: true });
+
 export const UserModel = mongoose.model('User', userSchema);
 export const SessionModel = mongoose.model('Session', sessionSchema);
 export const OtpTokenModel = mongoose.model('OtpToken', otpTokenSchema);
@@ -431,6 +449,7 @@ export const FriendModel = mongoose.model('Friend', friendSchema);
 export const TrustedContactModel = mongoose.model('TrustedContact', trustedContactSchema);
 export const SearchHistoryModel = mongoose.model('SearchHistory', searchHistorySchema);
 export const EventCacheModel = mongoose.model('EventCache', eventCacheSchema);
+export const RatingModel = mongoose.model('Rating', ratingSchema);
 
 export type UserDoc = InferSchemaType<typeof userSchema>;
 export type ProfileDoc = InferSchemaType<typeof profileSchema>;

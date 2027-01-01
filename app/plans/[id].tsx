@@ -646,6 +646,33 @@ export default function PlanDetailScreen() {
             </Card>
           ) : null}
 
+          {/* Private / Unverified Venue Safety Notice */}
+          {(model.isPrivateVenue || model.manualEventUnverified) && !model.isHost ? (
+            <Card
+              style={{
+                gap: 6,
+                backgroundColor: theme.warningSoft,
+                borderColor: theme.warning,
+                borderWidth: 1,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="shield-checkmark-outline" size={16} color={theme.warning} />
+                <Text style={[typography.captionStrong, { color: theme.text }]}>
+                  {model.isPrivateVenue ? 'Private Venue Safety Notice' : 'Unverified Location Notice'}
+                </Text>
+              </View>
+              <Text style={[typography.caption, { color: theme.textSecondary, lineHeight: 18 }]}>
+                Exact private addresses stay hidden until accepted. Meet in public first when meeting new people, and share your plan with a Trusted Contact.
+              </Text>
+              <Pressable onPress={() => router.push('/safety')} hitSlop={6}>
+                <Text style={[typography.captionStrong, { color: theme.coral }]}>
+                  Open Safety Centre →
+                </Text>
+              </Pressable>
+            </Card>
+          ) : null}
+
           {/* Host Plan Insights & Boost */}
           {model.isHost ? <PlanInsightsCard planId={model.id} mode="social" /> : null}
 

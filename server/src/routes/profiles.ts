@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { requireAuth, writeRateLimiter } from '../middleware/firewall';
 import { calculateAgeFromDob, serializePublicProfile } from '../lib/serializers';
-import { DateProfileModel, ProfileModel, SafetyReportModel, UserBlockModel } from '../models';
+import { DateProfileModel, PlanModel, ProfileModel, SafetyReportModel, UserBlockModel, UserModel } from '../models';
 
 export const profilesRouter = Router();
 
@@ -175,11 +175,41 @@ profilesRouter.post('/report', writeRateLimiter, async (req, res, next) => {
     if (!parsed.success) {
       return res.status(400).json({ error: 'Invalid report payload.' });
     }
+    const existing = await SafetyReportModel.findOne({
+      reporterId: req.auth!.userId,
+      targetType: parsed.data.targetType,
+      targetId: parsed.data.targetId,
+    }).lean();
+    if (existing) {
+      return res.status(200).json({ reportId: String(existing._id), alreadyReported: true });
+    }
+
     const report = await SafetyReportModel.create({
       reporterId: req.auth!.userId,
       ...parsed.data,
     });
-    return res.status(201).json({ reportId: String(report._id) });
+
+    // Auto-hide / auto-suspend if >= 3 independent users report the same target
+    const distinctCount = await SafetyReportModel.countDocuments({
+      targetType: parsed.data.targetType,
+      targetId: parsed.data.targetId,
+      status: { $ne: 'resolved' },
+    });
+    if (distinctCount >= 3) {
+      if (parsed.data.targetType === 'plan' && mongoose.isValidObjectId(parsed.data.targetId)) {
+        await PlanModel.updateOne(
+          { _id: parsed.data.targetId, status: 'open' },
+          { $set: { status: 'closed' } }
+        );
+      } else if (parsed.data.targetType === 'user' && mongoose.isValidObjectId(parsed.data.targetId)) {
+        await Promise.all([
+          UserModel.updateOne({ _id: parsed.data.targetId }, { $set: { accountStatus: 'suspended' } }),
+          PlanModel.updateMany({ hostId: parsed.data.targetId, status: 'open' }, { $set: { status: 'closed' } }),
+        ]);
+      }
+    }
+
+    return res.status(201).json({ reportId: String(report._id), autoModerated: distinctCount >= 3 });
   } catch (err) {
     return next(err);
   }

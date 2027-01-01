@@ -189,6 +189,17 @@ plansRouter.post('/', writeRateLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Plan start time must be in the future.' });
     }
 
+    // Safety Gate: Private/house-party plans require a completed profile with photo or verified host
+    if (parsed.data.privateAddress && parsed.data.privateAddress.trim().length > 0) {
+      const hostProf = await ProfileModel.findOne({ userId: req.auth!.userId }).lean();
+      const hasPhoto = Boolean(hostProf?.avatarUrl || (hostProf?.photos && hostProf.photos.length > 0));
+      if (!hostProf?.verified && (!hostProf?.onboardingCompleted || !hasPhoto)) {
+        return res.status(403).json({
+          error: 'Complete your profile with a clear photo before hosting at a private address.',
+        });
+      }
+    }
+
     const plan = await PlanModel.create({
       ...parsed.data,
       hostId: req.auth!.userId,

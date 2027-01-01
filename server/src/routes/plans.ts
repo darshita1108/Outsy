@@ -216,15 +216,7 @@ plansRouter.post('/', writeRateLimiter, async (req, res, next) => {
       status: 'accepted',
     });
 
-    if (plan.mode === 'social') {
-      await ConversationModel.create({
-        type: 'plan_group',
-        mode: 'social',
-        planId: plan._id,
-        pairKey: `plan_group:${String(plan._id)}`,
-        participantIds: [req.auth!.userId],
-      });
-    }
+    // Note: Group chat (plan_group) is created ONLY when the host accepts the first guest!
 
     return res.status(201).json({ plan: serializePlan(plan as any, true) });
   } catch (err) {
@@ -476,6 +468,24 @@ plansRouter.post('/:id/action', writeRateLimiter, async (req, res, next) => {
       return res.json({ ok: true, status: dateStatus });
     }
 
+    const existingMembership = await PlanMembershipModel.findOne({
+      planId: plan._id,
+      userId: req.auth!.userId,
+    }).lean();
+
+    if (parsed.data.action === 'request_join') {
+      if (plan.status !== 'open' || plan.acceptedCount >= plan.maxParticipants) {
+        return res.status(409).json({ error: 'This plan is no longer accepting requests.' });
+      }
+      if (existingMembership?.status === 'declined' || existingMembership?.status === 'removed') {
+        return res.status(403).json({ error: 'You cannot re-request to join this plan.' });
+      }
+      if (existingMembership?.status === 'accepted' || existingMembership?.status === 'pending') {
+        return res.json({ ok: true, status: existingMembership.status });
+      }
+    }
+
+    const wasAccepted = existingMembership?.status === 'accepted';
     const nextStatus = statusMap[parsed.data.action];
     await PlanMembershipModel.findOneAndUpdate(
       { planId: plan._id, userId: req.auth!.userId },
@@ -489,6 +499,40 @@ plansRouter.post('/:id/action', writeRateLimiter, async (req, res, next) => {
       },
       { upsert: true, new: true }
     );
+
+    if (parsed.data.action === 'withdraw' && wasAccepted) {
+      const hoursUntilStart = (plan.startsAt.getTime() - Date.now()) / 3600_000;
+      const isLastMinute = hoursUntilStart >= 0 && hoursUntilStart <= 2;
+
+      const updated = await PlanModel.findOneAndUpdate(
+        { _id: plan._id, acceptedCount: { $gt: 1 } },
+        { $inc: { acceptedCount: -1 } },
+        { new: true }
+      );
+      if (updated && updated.status === 'closed' && updated.acceptedCount < updated.maxParticipants) {
+        updated.status = 'open';
+        await updated.save();
+      }
+
+      // Remove leaving guest from the plan's group chat so they lose chat access immediately
+      await ConversationModel.updateOne(
+        { pairKey: `plan_group:${String(plan._id)}` },
+        { $pull: { participantIds: req.auth!.userId } }
+      );
+
+      await dispatchNotification({
+        userId: String(plan.hostId),
+        type: isLastMinute ? 'guest_left_last_minute' : 'guest_left',
+        title: isLastMinute ? 'Last-minute spot opened' : 'A guest left your plan',
+        body: isLastMinute
+          ? `A guest left "${plan.title}" less than 2 hours before start. The spot is open again.`
+          : `A guest left "${plan.title}". The spot is open again.`,
+        entityType: 'plan',
+        entityId: String(plan._id),
+      });
+
+      return res.json({ ok: true, status: nextStatus, lastMinute: isLastMinute });
+    }
 
     if (parsed.data.action === 'request_join') {
       await dispatchNotification({

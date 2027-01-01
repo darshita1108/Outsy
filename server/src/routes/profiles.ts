@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { z } from 'zod';
 import { requireAuth, writeRateLimiter } from '../middleware/firewall';
 import { calculateAgeFromDob, serializePublicProfile } from '../lib/serializers';
@@ -112,7 +113,10 @@ profilesRouter.put('/me/date', writeRateLimiter, async (req, res, next) => {
 
 profilesRouter.get('/:userId', async (req, res, next) => {
   try {
-    const targetId = req.params.userId;
+    const targetId = req.params.userId === 'me' ? req.auth!.userId : req.params.userId;
+    if (!mongoose.isValidObjectId(targetId)) {
+      return res.status(404).json({ error: 'Profile not found.' });
+    }
     const blocked = await UserBlockModel.findOne({
       $or: [
         { blockerId: req.auth!.userId, blockedId: targetId },

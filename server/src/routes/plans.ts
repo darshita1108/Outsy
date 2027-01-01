@@ -226,15 +226,36 @@ plansRouter.get('/:id', async (req, res, next) => {
     const plan = await PlanModel.findById(req.params.id).lean();
     if (!plan) return res.status(404).json({ error: 'Plan not found.' });
 
-    const membership = await PlanMembershipModel.findOne({
-      planId: plan._id,
-      userId: req.auth!.userId,
-    }).lean();
+    const [membership, acceptedMemberships, hostProfile] = await Promise.all([
+      PlanMembershipModel.findOne({
+        planId: plan._id,
+        userId: req.auth!.userId,
+      }).lean(),
+      PlanMembershipModel.find({
+        planId: plan._id,
+        status: 'accepted',
+      }).lean(),
+      ProfileModel.findOne({ userId: plan.hostId }).lean(),
+    ]);
+
+    const memberUserIds = acceptedMemberships.map((m) => m.userId);
+    const memberProfiles = memberUserIds.length
+      ? await ProfileModel.find({ userId: { $in: memberUserIds } }).lean()
+      : [];
+    const profileMap = new Map(memberProfiles.map((p) => [String(p.userId), serializePublicProfile(p as any)]));
+
     const canSeePrivate =
       String(plan.hostId) === req.auth!.userId || membership?.status === 'accepted';
 
     return res.json({
-      plan: serializePlan(plan as any, canSeePrivate),
+      plan: {
+        ...serializePlan(plan as any, canSeePrivate),
+        host: hostProfile ? serializePublicProfile(hostProfile as any) : null,
+      },
+      participants: acceptedMemberships.map((m) => ({
+        user_id: String(m.userId),
+        profile: profileMap.get(String(m.userId)) ?? null,
+      })),
       myMembershipStatus: membership?.status ?? null,
     });
   } catch (err) {

@@ -144,7 +144,7 @@ export default function UserProfileScreen() {
           {age ? `, ${age}` : ''}
         </Text>
         <Text style={styles.meta}>
-          {p.city || 'City hidden'} · Prefers {p.preferred_group_size.replace('_', ' ')}
+          {p.city || 'City hidden'} · Prefers {(p.preferred_group_size || 'small_group').replace('_', ' ')}
         </Text>
         <VerificationBadges phoneVerified={p.phone_verified} identityVerified={p.identity_verified} />
         {p.bio ? <Text style={styles.bio}>{p.bio}</Text> : null}

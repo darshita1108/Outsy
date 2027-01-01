@@ -219,8 +219,13 @@ export async function updatePlan(
 
 export async function fetchPlanDetail(planId: string, userId?: string | null) {
   if (isCustomBackendConfigured) {
-    const res = await apiFetch<{ plan: any; myMembershipStatus: string | null }>(`/api/plans/${planId}`);
+    const res = await apiFetch<{
+      plan: any;
+      participants?: Array<{ user_id: string; profile: any }>;
+      myMembershipStatus: string | null;
+    }>(`/api/plans/${planId}`);
     const p = res.plan;
+    const h = p.host;
     return {
       plan: {
         ...p,
@@ -234,8 +239,27 @@ export async function fetchPlanDetail(planId: string, userId?: string | null) {
         venue_name: p.venueName || p.area,
         address: p.privateAddress,
         category: { id: p.categorySlug, slug: p.categorySlug, name: p.categoryName },
+        host: h
+          ? {
+              id: String(h.userId || p.hostId),
+              full_name: h.fullName,
+              avatar_url: h.avatarUrl ?? null,
+              bio: h.bio ?? '',
+              identity_verified: Boolean(h.verified),
+              birth_year: typeof h.age === 'number' ? new Date().getFullYear() - h.age : null,
+            }
+          : null,
       },
-      participants: [] as PlanParticipant[],
+      participants: (res.participants ?? []).map((m) => ({
+        user_id: m.user_id,
+        profile: m.profile
+          ? {
+              id: String(m.profile.userId || m.user_id),
+              full_name: m.profile.fullName,
+              avatar_url: m.profile.avatarUrl ?? null,
+            }
+          : null,
+      })) as unknown as PlanParticipant[],
       isSaved: res.myMembershipStatus === 'interested',
       myRequest: res.myMembershipStatus
         ? ({ id: `${p.id}:${userId || 'me'}`, plan_id: p.id, status: res.myMembershipStatus === 'accepted' ? 'approved' : res.myMembershipStatus === 'declined' ? 'rejected' : res.myMembershipStatus } as unknown as PlanJoinRequest)

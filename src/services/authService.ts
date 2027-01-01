@@ -14,6 +14,10 @@ import type { AdminRoleType, Profile } from '../types/database';
 WebBrowser.maybeCompleteAuthSession();
 
 function getAuthRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const base = (process.env.EXPO_PUBLIC_WEB_BASE_URL || '').replace(/\/+$/, '');
+    return `${window.location.origin}${base}/auth/callback`;
+  }
   const raw = Linking.createURL('auth/callback');
   // In Expo Go on iOS over an HTTPS tunnel, Linking.createURL returns `exps://...`,
   // which Safari cannot open if not registered; Expo Go always handles `exp://`.

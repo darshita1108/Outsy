@@ -28,6 +28,7 @@ jobs:
         env:
           EXPO_PUBLIC_WEB_BASE_URL: /Outsy
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || 'https://172.198.163.47.sslip.io' }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: 705996070311-4cmn0ia5v6fh8dtubkt7arr7mi3ba830.apps.googleusercontent.com
           EXPO_PUBLIC_EAS_PROJECT_ID: e108bb1d-9617-4633-a6ce-a92c891326d3
         run: |
           npx expo export --platform web --output-dir dist

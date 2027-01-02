@@ -33,10 +33,13 @@ jobs:
         run: |
           npx expo export --platform web --output-dir dist
           cp dist/index.html dist/404.html
-          for route in onboarding date-onboarding login register forgot-password otp auth/callback auth/reset-password explore create interested my-plans inbox expenses profile saved search friends notifications privacy terms safety settings plus; do
+          for route in onboarding date-onboarding login register forgot-password otp auth/callback auth/reset-password explore create interested my-plans inbox expenses profile saved search friends notifications terms safety settings plus; do
             mkdir -p "dist/$route"
             cp dist/index.html "dist/$route/index.html"
           done
+          mkdir -p dist/privacy dist/delete-account
+          cp docs/legal/privacy.html dist/privacy/index.html
+          cp docs/legal/delete-account.html dist/delete-account/index.html
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

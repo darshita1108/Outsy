@@ -28,7 +28,7 @@
       }
     },
     "android": {
-      "package": "com.outsy.app",
+      "package": "com.outsy_.app",
       "googleServicesFile": "./google-services.json",
       "versionCode": 1,
       "adaptiveIcon": {
